@@ -183,6 +183,14 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address=True
 
 def main():
+    # Windows consoles and redirected streams may be configured with a legacy
+    # code page that cannot represent Russian text. A log must never stop the game.
+    for stream in (sys.stdout,sys.stderr):
+        if stream is not None and hasattr(stream,'reconfigure'):
+            try:
+                stream.reconfigure(encoding='utf-8',errors='replace')
+            except (OSError,ValueError):
+                pass
     parser=argparse.ArgumentParser(description='Эфир — локальная викторина')
     browser=parser.add_mutually_exclusive_group()
     browser.add_argument('--open',dest='open',action='store_true',help='Открыть большой экран в браузере после запуска')
