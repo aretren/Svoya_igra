@@ -5,6 +5,7 @@ import mimetypes
 import re
 import secrets
 import socket
+import sys
 import threading
 import time
 import webbrowser
@@ -15,7 +16,11 @@ from urllib.parse import urlparse, parse_qs, unquote
 from game import Room, GameError, need
 from qr import svg
 
+BUNDLED=bool(getattr(sys,'frozen',False))
 ROOT=Path(__file__).resolve().parent
+# Static resources live in the bundle; user-owned media stays beside the executable.
+APP_DIR=Path(sys.executable).resolve().parent if BUNDLED else ROOT
+MEDIA_DIR=APP_DIR/'media'
 DEMO=json.loads((ROOT/'packs/demo.json').read_text(encoding='utf-8'))
 ROOMS={}
 LOCK=threading.Condition(threading.RLock())
@@ -83,7 +88,7 @@ class Handler(BaseHTTPRequestHandler):
         files={'/':ROOT/'static/index.html','/app.js':ROOT/'static/app.js','/style.css':ROOT/'static/style.css'}
         file=files.get(path)
         if path.startswith('/media/'):
-            base=(ROOT/'media').resolve()
+            base=MEDIA_DIR.resolve()
             candidate=(base/unquote(path[len('/media/'):])).resolve()
             if candidate.is_relative_to(base) and candidate.suffix.lower() in ('.jpg','.jpeg','.png','.webp','.gif','.mp4','.webm','.mp3','.ogg','.wav','.m4a'): file=candidate
         if not file or not file.is_file(): return self.respond(404,{'error':'Файл не найден'})
@@ -179,12 +184,31 @@ class Server(ThreadingHTTPServer):
 
 def main():
     parser=argparse.ArgumentParser(description='Эфир — локальная викторина')
-    parser.add_argument('--open',action='store_true',help='Открыть большой экран в браузере после запуска')
-    parser.add_argument('--port',type=int,default=8080)
+    browser=parser.add_mutually_exclusive_group()
+    browser.add_argument('--open',dest='open',action='store_true',help='Открыть большой экран в браузере после запуска')
+    browser.add_argument('--no-open',dest='open',action='store_false',help='Не открывать браузер автоматически')
+    parser.set_defaults(open=BUNDLED)
+    parser.add_argument('--port',type=int,default=None,help='Порт (по умолчанию первый свободный из 8080–8090)')
     parser.add_argument('--bind',default='0.0.0.0')
     parser.add_argument('--advertise',help='Например http://192.168.1.12:8080')
     args=parser.parse_args()
-    server=Server((args.bind,args.port),Handler)
+    candidates=[args.port] if args.port is not None else range(8080,8091)
+    server=None
+    last_error=None
+    for port in candidates:
+        try:
+            server=Server((args.bind,port),Handler)
+            break
+        except OSError as error:
+            last_error=error
+    if server is None:
+        print(f'Не удалось запустить сервер: {last_error}',flush=True)
+        if BUNDLED and len(sys.argv)==1:
+            try: input('Нажмите Enter, чтобы закрыть окно.')
+            except EOFError: pass
+        raise SystemExit(1)
+    try: MEDIA_DIR.mkdir(exist_ok=True)
+    except OSError: pass
     server.ips=local_addresses()
     server.advertise=args.advertise.rstrip('/') if args.advertise else None
     print('\nЭФИР | Сервер запущен',flush=True)

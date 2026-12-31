@@ -5,3 +5,7 @@ __pycache__/
 .codex/
 media/*
 !media/.gitkeep
+.runtime-*/
+build/
+dist/
+*.spec
