@@ -58,6 +58,10 @@ try:
     def action(token,cmd,**kwargs):
         return post("/api/action",{"room":room,"token":token,"action":cmd,"turn":state(token)["turn"],**kwargs})
     assert state(tv["token"])["automatic"] and not state()["hostReady"]
+    screen_state=state(tv["token"])
+    assert len(screen_state["presetOptions"])==3 and screen_state["presetId"]
+    action(tv["token"],"preset",preset="newyear_1")
+    assert state(tv["token"])["title"]=="Новогодний эфир · Классика"
     action(tv["token"],"start")
     action(a["token"],"choose",category=0,question=0)
     assert "answer" not in state()["question"]
@@ -67,7 +71,7 @@ try:
     else:raise RuntimeError("Button did not open")
     action(b["token"],"buzz")
     action(b["token"],"show_answer")
-    assert state(b["token"])["question"]["answer"]=="Тихий океан"
+    assert state(b["token"])["question"]["answer"]=="Снегурочка"
     assert "answer" not in state(a["token"])["question"]
     assert "answer" not in state(tv["token"])["question"]
     action(b["token"],"self_judge",correct=True)

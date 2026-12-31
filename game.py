@@ -91,7 +91,7 @@ def clean_pack(raw):
     return result
 
 class Room:
-    def __init__(self, code, pack, screen_managed=False, automatic=False):
+    def __init__(self, code, pack, screen_managed=False, automatic=False, presets=None, preset_id=None):
         self.code = code
         self.automatic = automatic
         screen_managed = screen_managed or automatic
@@ -99,7 +99,10 @@ class Room:
         self.host = None if screen_managed else secrets.token_urlsafe(24)
         self.host_name = None
         self.host_requests = {}
-        self.pack = clean_pack(pack)
+        self.presets = {key:clean_pack(value) for key,value in (presets or {}).items()}
+        self.preset_id = preset_id if preset_id in self.presets else None
+        self.played_presets = set()
+        self.pack = copy.deepcopy(self.presets[self.preset_id]) if self.preset_id else clean_pack(pack)
         self.players = {}
         self.phase = 'lobby'
         self.rev = 0
@@ -181,9 +184,25 @@ class Room:
             raise GameError('С экрана можно только назначать ведущего.')
         self.touch()
 
+    def select_preset(self, key):
+        need(self.phase=='lobby','Набор можно сменить только до начала игры.')
+        need(isinstance(key,str) and key in self.presets,'Набор не найден.')
+        self.preset_id=key
+        self.pack=copy.deepcopy(self.presets[key])
+        self.touch()
+
+    def next_preset(self):
+        if not self.presets:return
+        available=[key for key in self.presets if key not in self.played_presets and key!=self.preset_id]
+        if not available:
+            self.played_presets.clear()
+            available=[key for key in self.presets if key!=self.preset_id] or list(self.presets)
+        self.select_preset(secrets.choice(available))
+
     def start_game(self):
         need(self.phase=='lobby' and bool(self.players),'Нужен хотя бы один игрок.')
         self.selector = next(iter(self.players))
+        if self.preset_id:self.played_presets.add(self.preset_id)
         self.attempts.clear()
         self.transition('board')
 
@@ -241,6 +260,7 @@ class Room:
         self.final_bets.clear();self.final_answers.clear();self.final_judgments.clear()
         self.auction_bids.clear();self.auction_winner=None;self.auction_value=None
         self.transition('lobby')
+        if self.preset_id:self.next_preset()
 
     def automatic_screen_action(self,data):
         cmd=data.get('action')
@@ -252,7 +272,12 @@ class Room:
             self.reset_game()
         elif cmd=='pack':
             need(self.phase=='lobby','Пакет можно изменить до начала игры.')
-            self.pack=clean_pack(data.get('pack'));self.touch()
+            self.pack=clean_pack(data.get('pack'));self.preset_id=None;self.touch()
+        elif cmd=='preset':
+            self.select_preset(data.get('preset'))
+        elif cmd=='random_preset':
+            need(self.phase=='lobby','Набор можно сменить только до начала игры.')
+            self.next_preset()
         elif cmd=='settings':
             need(self.phase=='lobby','Настройки доступны до начала игры.')
             self.settings={'buzzSeconds':integer(data.get('buzzSeconds'),'время кнопки',5,120),'answerSeconds':integer(data.get('answerSeconds'),'время ответа',5,120)}
@@ -392,6 +417,9 @@ class Room:
                 s['final'] = final
         if role == 'host' or (self.automatic and role=='screen' and self.phase=='lobby'):
             s['pack'] = copy.deepcopy(self.pack)
+        if self.automatic and role=='screen' and self.phase=='lobby':
+            s['presetId']=self.preset_id
+            s['presetOptions']=[{'id':key,'title':value['title'],'played':key in self.played_presets} for key,value in self.presets.items()]
         return s
     def action(self, token, data):
         self.tick()

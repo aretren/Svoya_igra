@@ -194,6 +194,51 @@ class AutoGameTest(unittest.TestCase):
         self.assertTrue(answer_matches('  ЁЛКА! ',{'answer':'Ель','aliases':['елка']}))
         self.assertFalse(answer_matches('не ель',{'answer':'Ель'}))
 
+class NewYearPackTest(unittest.TestCase):
+    def test_all_presets_are_full_and_unique(self):
+        from server import NEWYEAR
+        self.assertEqual(len(NEWYEAR),3)
+        questions=[]
+        for pack in NEWYEAR.values():
+            cleaned=clean_pack(pack)
+            self.assertEqual(len(cleaned['rounds']),2)
+            for r in cleaned['rounds']:
+                self.assertEqual(len(r['categories']),5)
+                for c in r['categories']:
+                    self.assertEqual(len(c['questions']),4)
+                    questions.extend(q['text'] for q in c['questions'])
+            self.assertTrue(cleaned.get('final'))
+            questions.append(cleaned['final']['text'])
+        self.assertEqual(len(questions),123)
+        self.assertEqual(len(set(questions)),123)
+
+    def test_preset_switches_on_replay_and_never_leaks_pack(self):
+        from server import NEWYEAR
+        r=Room('ABCDE',PACK,automatic=True,presets=NEWYEAR,preset_id='newyear_1')
+        p=r.join('Игрок')
+        def screen(cmd,**kwargs):
+            r.action(r.screen,{'turn':r.turn,'action':cmd,**kwargs})
+        self.assertEqual(len(r.snapshot(r.screen)['presetOptions']),3)
+        self.assertNotIn('presetOptions',r.snapshot(p['token']))
+        self.assertNotIn('pack',r.snapshot(p['token']))
+        with self.assertRaises(GameError):
+            r.action(p['token'],{'turn':r.turn,'action':'preset','preset':'newyear_2'})
+        seen=[]
+        for _ in range(3):
+            seen.append(r.preset_id)
+            screen('start')
+            with self.assertRaises(GameError):screen('preset',preset='newyear_2')
+            r.transition('finished')
+            screen('reset')
+            self.assertEqual(r.phase,'lobby')
+            self.assertEqual(len(r.players),1)
+        self.assertEqual(len(set(seen)),3)
+        self.assertNotEqual(seen[-1],r.preset_id)
+        screen('preset',preset='newyear_1')
+        self.assertEqual(r.preset_id,'newyear_1')
+        screen('pack',pack=PACK)
+        self.assertIsNone(r.preset_id)
+
 class LanTest(unittest.TestCase):
     def test_physical_adapter_beats_virtual_and_vpn(self):
         from lan import rank_networks

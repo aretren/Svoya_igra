@@ -11,10 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     "README.md", "start.bat", "server.py", "game.py", "qr.py", "lan.py",
     "static/index.html", "static/style.css", "static/app.js",
-    "packs/demo.json", "media/.gitkeep",
+    "packs/demo.json", "packs/newyear_1.json", "packs/newyear_2.json", "packs/newyear_3.json", "packs/SOURCES.md", "media/.gitkeep",
 )
 
-def build(version="0.6"):
+def build(version="0.7"):
     if not version or not all(c in "0123456789." for c in version):
         raise ValueError("Invalid version")
     destination = ROOT / "docs" / "downloads" / f"efir-v{version}.zip"
@@ -34,5 +34,5 @@ def build(version="0.6"):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="0.6")
+    parser.add_argument("--version", default="0.7")
     build(parser.parse_args().version)

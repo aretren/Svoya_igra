@@ -23,6 +23,9 @@ ROOT=Path(__file__).resolve().parent
 APP_DIR=Path(sys.executable).resolve().parent if BUNDLED else ROOT
 MEDIA_DIR=APP_DIR/'media'
 DEMO=json.loads((ROOT/'packs/demo.json').read_text(encoding='utf-8'))
+NEWYEAR={path.stem:json.loads(path.read_text(encoding='utf-8')) for path in sorted((ROOT/'packs').glob('newyear_*.json'))}
+# All built-in variants are bundled in the portable executable.
+
 ROOMS={}
 LOCK=threading.Condition(threading.RLock())
 MAX_BODY=1024*1024
@@ -132,7 +135,9 @@ class Handler(BaseHTTPRequestHandler):
                     while code in ROOMS: code=''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(5))
                     mode=data.get('mode','host')
                     need(mode in ('host','tv','auto'),'Неизвестный режим создания комнаты.')
-                    room=ROOMS[code]=Room(code,DEMO,screen_managed=mode in ('tv','auto'),automatic=mode=='auto')
+                    preset=secrets.choice(list(NEWYEAR)) if mode=='auto' and NEWYEAR else None
+                    room=ROOMS[code]=Room(code,DEMO,screen_managed=mode in ('tv','auto'),automatic=mode=='auto',
+                                          presets=NEWYEAR if mode=='auto' else None,preset_id=preset)
                     result={'room':code,'token':room.screen if mode in ('tv','auto') else room.host}
                 else:
                     code=data.get('room','')
