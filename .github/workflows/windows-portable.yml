@@ -1,0 +1,73 @@
+name: Build portable Windows game
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-portable.yml'
+      - 'server.py'
+      - 'game.py'
+      - 'qr.py'
+      - 'static/**'
+      - 'packs/**'
+      - 'scripts/smoke_exe.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: efir-windows-release
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Test rules and HTTP
+        run: python -m unittest discover -s tests -v
+      - name: Build standalone executable
+        run: |
+          python -m pip install pyinstaller==6.16.0
+          python -m PyInstaller --noconfirm --clean --onefile --console --noupx --name Efir --add-data "static:static" --add-data "packs:packs" server.py
+      - name: Smoke-test on Windows
+        run: python scripts/smoke_exe.py dist/Efir.exe
+      - name: Calculate SHA256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/Efir.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  Efir.exe" | Set-Content -Encoding ascii dist/Efir.exe.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Efir-Windows-x64
+          path: |
+            dist/Efir.exe
+            dist/Efir.exe.sha256
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Efir-Windows-x64
+          path: release
+      - name: Publish tested build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if ! gh release view v0.3 >/dev/null 2>&1; then
+            gh release create v0.3 --target "${GITHUB_SHA}" --title 'Эфир v0.3 — Windows portable' --notes 'Запустите Efir.exe на Windows 10/11 x64. Python отдельно не нужен. Игра и локальный сервер находятся в одном файле. Сборка прошла сетевой smoke-тест на Windows.'
+          fi
+          gh release upload v0.3 release/Efir.exe release/Efir.exe.sha256 --clobber
