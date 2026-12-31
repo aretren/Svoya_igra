@@ -8,7 +8,6 @@
   <title>Эфир — скачать викторину для компании</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <script defer src="download.js"></script>
 </head>
 <body>
   <header class="top">
@@ -27,8 +26,8 @@
         <p class="version"><span class="status-dot"></span> Версия 0.3</p>
         <h1>Один экран.<br>Вся <span>компания.</span></h1>
         <p class="lead">Викторина, в которой телевизор становится игровым полем, а телефоны — кнопками ответа. Выбирайте темы, отвечайте быстрее остальных и повышайте ставки.</p>
-        <a class="download" data-download href="downloads/efir-v0.3.zip" download="efir-v0.3.zip"><span class="download-icon" aria-hidden="true">↓</span><span><strong>Скачать игру</strong><small data-format>ZIP · v0.3 · Запуск в один клик</small></span></a>
-        <p class="compat" data-compat>Windows 10/11 · Python настроится автоматически при первом запуске</p><p class="compat fallback" id="fallbackDownload" hidden><a href="downloads/efir-v0.3.zip" download>ZIP-версия для других систем и резервного запуска</a></p>
+        <a class="download" href="https://github.com/aretren/Svoya_igra/releases/download/v0.3/Efir.exe"><span class="download-icon" aria-hidden="true">↓</span><span><strong>Скачать игру</strong><small>EXE · Windows x64 · Без установки</small></span></a>
+        <p class="compat">Windows 10/11 x64 · Сервер и игра в одном файле</p><p class="compat fallback" id="fallbackDownload"><a href="downloads/efir-v0.3.zip" download>ZIP-версия для других систем и резервного запуска</a></p>
       </div>
       <div class="preview" aria-label="Иллюстрация игрового поля и кнопки ответа на телефоне">
         <div class="tvframe">
@@ -68,7 +67,7 @@
     <section class="wrap content" id="how">
       <div class="sectionheading"><h2>Начните за три шага</h2><p>Телефоны не нужно настраивать или устанавливать на них приложения.</p></div>
       <div class="steps">
-        <article class="step"><div class="step-icon" aria-hidden="true">↓</div><div><h3 data-start-title>Скачайте и распакуйте</h3><p data-start-copy>Два раза щёлкните по <code>start.bat</code> на компьютере с телевизором. Все компоненты подготовятся автоматически.</p></div></article>
+        <article class="step"><div class="step-icon" aria-hidden="true">↓</div><div><h3>Скачайте и запустите</h3><p>Дважды щёлкните по <code>Efir.exe</code> на компьютере с телевизором. Браузер откроет игру.</p></div></article>
         <article class="step"><div class="step-icon" aria-hidden="true">▣</div><div><h3>Создайте комнату</h3><p>Браузер откроет большой экран. Нажмите «Создать комнату» — появится QR-код.</p></div></article>
         <article class="step"><div class="step-icon" aria-hidden="true">◆</div><div><h3>Сканируйте и играйте</h3><p>Все участники заходят по одному QR-коду, выбирают роль. Подтвердите ведущего на ТВ.</p></div></article>
       </div>
@@ -82,20 +81,20 @@
       <div class="requirements">
         <div><h2>Что понадобится</h2><p class="muted">Сервер и игра запускаются вместе на одном компьютере. Телефоны подключаются по локальной ссылке.</p></div>
         <div class="require-list">
-          <div><span aria-hidden="true">✓</span><div><strong>Компьютер с Windows 10/11</strong><p data-req>Распакуйте архив и запустите <code>start.bat</code>. Если Python отсутствует, среда будет скачана автоматически; интернет нужен только при первом запуске. Для macOS/Linux: Python 3.9+ и <code>python3 server.py --open</code>.</p></div></div>
+          <div><span aria-hidden="true">✓</span><div><strong>Компьютер с Windows 10/11</strong><p><code>Efir.exe</code> — автономный файл. Устанавливать Python или запускать отдельный сервер не нужно. <a href="https://github.com/aretren/Svoya_igra/releases/tag/v0.3">Релиз и контрольная сумма</a>.</p></div></div>
           <div><span aria-hidden="true">✓</span><div><strong>Телевизор или проектор</strong><p>Подключите его к компьютеру, например по HDMI.</p></div></div>
           <div><span aria-hidden="true">✓</span><div><strong>Одна домашняя сеть</strong><p>Телефоны и компьютер должны быть доступны друг другу. Если система запросит разрешение на сетевой доступ, выберите частную сеть.</p></div></div>
         </div>
       </div>
       <div class="faq">
-        <details><summary>Можно ли играть прямо на этой странице?</summary><p>Нет, эта страница предназначена для скачивания. Запустите игру на своём компьютере; браузер откроет локальный игровой экран.</p></details>
-        <details><summary>Нужен ли интернет во время игры?</summary><p data-offline>Нет. При первом запуске ZIP-версии может понадобиться интернет для автоматической загрузки среды. После этого достаточно домашней сети Wi-Fi/LAN.</p></details>
+        <details><summary>Можно ли играть прямо на этой странице?</summary><p>Нет, эта страница предназначена для скачивания. Запустите <code>Efir.exe</code>; браузер автоматически откроет локальный игровой экран.</p></details>
+        <details><summary>Нужен ли интернет во время игры?</summary><p>Нет. В <code>Efir.exe</code> все компоненты уже внутри. После скачивания достаточно одной домашней сети Wi-Fi/LAN.</p></details>
         <details><summary>Телефон не открывает QR-ссылку. Что делать?</summary><p>Проверьте, что телефон подключён к основной домашней сети, а компьютер разрешает локальные подключения. Если на ПК несколько сетей, выберите другой сетевой адрес на экране комнаты.</p></details>
       </div>
     </section>
     <section class="wrap finalcall">
       <div><h2>Готовы выйти в эфир?</h2><p>Соберите компанию и создайте первую комнату.</p></div>
-      <a class="download" data-download href="downloads/efir-v0.3.zip" download="efir-v0.3.zip"><span class="download-icon" aria-hidden="true">↓</span><span><strong>Скачать игру</strong><small data-format>ZIP · Версия 0.3</small></span></a>
+      <a class="download" href="https://github.com/aretren/Svoya_igra/releases/download/v0.3/Efir.exe"><span class="download-icon" aria-hidden="true">↓</span><span><strong>Скачать игру</strong><small>EXE · Windows x64 · Без установки</small></span></a>
     </section>
   </main>
   <footer class="wrap footer"><a class="brand" href="#top"><span class="mark" aria-hidden="true">↗</span> ЭФИР</a><p>Самостоятельный проект для домашних викторин.</p><a href="https://github.com/aretren/Svoya_igra">Исходный код на GitHub ↗</a></footer>
