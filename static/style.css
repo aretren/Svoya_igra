@@ -204,3 +204,15 @@ dialog .editorhead{position:sticky;top:0;background:#17252b;padding:16px 20px;z-
 .television .tvscore .person{flex-wrap:wrap}
 .television .tvscore .score{width:100%;padding-left:4px}
 }
+
+/* Big-screen room creation and host pairing */
+.tv-start{display:grid;grid-template-columns:1fr minmax(280px,420px);gap:5vw;align-items:center;flex:1}
+.tv-start .hero h1{font-size:clamp(4rem,12vw,10rem)}
+.tv-start-panel{padding:clamp(18px,3vw,36px)}
+.tv-create{font-size:clamp(1.1rem,2vw,1.65rem);min-height:64px}
+.host-request{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--mint);background:#142c2b;padding:12px;border-radius:10px}
+.host-request strong{overflow-wrap:anywhere;min-width:0}
+.tv-address{max-width:420px}
+.television .tv-lobby{min-height:0}
+.television .tv-lobby .playerlist{max-height:42vh;overflow-y:auto}
+@media(max-width:850px){.tv-start{grid-template-columns:1fr;align-content:center;gap:24px}.tv-start .hero h1{font-size:clamp(4rem,13vw,7rem)}}

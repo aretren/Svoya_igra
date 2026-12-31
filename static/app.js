@@ -11,8 +11,12 @@ const player=id=>s?.players.find(p=>p.id===id);
 const who=id=>player(id)?.name||'—';
 const signed=n=>n>0?'+'+n:String(n);
 const tokenKey=(r,code)=>'efir:'+r+':'+code;
-function getToken(r=role,code=room){try{return sessionStorage.getItem(tokenKey(r,code))||(r==='player'?localStorage.getItem(tokenKey(r,code)):'')||''}catch{return ''}}
-function setToken(r,code,t){try{sessionStorage.setItem(tokenKey(r,code),t);if(r==='player')localStorage.setItem(tokenKey(r,code),t)}catch{}}
+function getToken(r=role,code=room){try{return sessionStorage.getItem(tokenKey(r,code))||(['player','tv','host','claim'].includes(r)?localStorage.getItem(tokenKey(r,code)):'')||''}catch{return ''}}
+function setToken(r,code,t){try{sessionStorage.setItem(tokenKey(r,code),t);localStorage.setItem(tokenKey(r,code),t)}catch{}}
+function clearToken(r,code=room){try{sessionStorage.removeItem(tokenKey(r,code));localStorage.removeItem(tokenKey(r,code))}catch{}}
+function lastRoom(){try{return localStorage.getItem('efir:last-screen')||''}catch{return ''}}
+function rememberRoom(code){try{localStorage.setItem('efir:last-screen',code)}catch{}}
+function clearLastRoom(){try{localStorage.removeItem('efir:last-screen')}catch{}}
 function url(r,code=room,origin=location.origin){return origin+'/?role='+r+(code?'&room='+encodeURIComponent(code):'')}
 function joinUrl(){return info.address+'/?room='+room}
 function qrUrl(){return '/api/qr?room='+encodeURIComponent(room)+'&address='+encodeURIComponent(info.address)}
@@ -47,8 +51,13 @@ function receive(next){
   if(draftTurn!==next.turn){draft={};draftTurn=next.turn}
   else saveInputs();
   s=next;offset=Date.now()/1000-next.serverTime;online=true;
-  if(role==='player'&&s.role!=='player'){try{sessionStorage.removeItem(tokenKey(role,room));localStorage.removeItem(tokenKey(role,room))}catch{};es?.close();s=null;renderJoin();notify('Участник удалён или сессия завершена.',true);return}
-  if(role==='host'&&s.role!=='host'){es?.close();s=null;renderError('Нет ключа ведущего','Откройте приватную ссылку, которую ведущий получил при создании комнаты.');return}
+  if(role==='claim'){
+    if(s.role==='host'){const token=getToken('claim');setToken('host',room,token);clearToken('claim');es?.close();location.replace(url('host',room));return}
+    if(s.role!=='claimant'){clearToken('claim');es?.close();s=null;renderError('Запрос не принят','Вы можете отправить новый запрос с той же ссылки.',room?'/?room='+encodeURIComponent(room):'/');return}
+  }
+  if(role==='player'&&s.role!=='player'){clearToken('player');es?.close();s=null;renderJoin();notify('Участник удалён или сессия завершена.',true);return}
+  if(role==='host'&&s.role!=='host'){clearToken('host');es?.close();s=null;renderError('Ведущий не назначен','Отправьте запрос на назначение ведущего и подтвердите его на большом экране.',room?'/?room='+encodeURIComponent(room):'/');return}
+  if(role==='tv'&&getToken('tv')&&s.role!=='screen'){clearToken('tv');clearLastRoom()}
   // Keep the DOM stable on reconnect if the state didn't change.
   if(!old||old.rev!==next.rev||old.role!==next.role)render();
   else updateConnection();
@@ -59,24 +68,32 @@ function connect(){
   if(!window.EventSource){poll(qs);return}
   es=new EventSource('/api/events'+qs);
   es.onmessage=e=>{try{receive(JSON.parse(e.data))}catch(err){console.error(err);notify('Ошибка отображения игры.',true)}};
-  es.onerror=()=>{online=false;updateConnection();if(!s){api('/api/state'+qs).then(receive).catch(e=>{if(e.message.includes('не найдена')){es.close();renderError('Комната не найдена','Проверьте код или создайте новую игровую комнату.')}})}};
+  es.onerror=()=>{online=false;updateConnection();if(!s){api('/api/state'+qs).then(receive).catch(e=>{if(e.message.includes('не найдена')){es.close();clearToken(role);if(role==='tv')clearLastRoom();renderError('Комната не найдена','Проверьте код или создайте новую игровую комнату.',role==='tv'?'/?role=tv':'/?role=player')}})}};
 }
 let pollBusy=false;
 function poll(qs){if(pollBusy)return;pollBusy=true;api('/api/state'+qs).then(receive).catch(e=>{online=false;updateConnection();if(!s)renderError('Нет соединения',e.message)}).finally(()=>{pollBusy=false;setTimeout(()=>poll(qs),400)})}
-function renderError(title,message){app.className='app';app.innerHTML=header()+'<section class="panel join"><h2>'+E(title)+'</h2><p class="muted">'+E(message)+'</p><a class="btn" href="/">На главную</a></section>'}
+function renderError(title,message,back='/'){app.className='app';app.innerHTML=header()+'<section class="panel join"><h2>'+E(title)+'</h2><p class="muted">'+E(message)+'</p><a class="btn" href="'+E(back)+'">Вернуться</a></section>'}
 function renderHome(){
   app.className='app';app.innerHTML=header()+'<section class="home"><div class="hero"><h1>ЭФИР<span>.</span></h1><p class="lead">Темы, вопросы, скорость реакции и неожиданные ставки. Один экран, вся компания.</p></div><div class="homecards">'+
-    '<article class="panel homecard"><div class="homeicon">✦</div><div><h2>Ведущий</h2><p class="muted">Создать комнату, настроить пакет и управлять игрой.</p></div>'+button('Создать игру','create','primary block')+'</article>'+
-    '<article class="panel homecard"><div class="homeicon">●</div><div><h2>Игрок</h2><p class="muted">Войти в комнату и отвечать быстрее остальных.</p></div><a class="btn block" href="/?role=player">Присоединиться</a></article>'+
-    '<article class="panel homecard"><div class="homeicon">▣</div><div><h2>Большой экран</h2><p class="muted">Показать игровое поле на телевизоре или проекторе.</p></div><a class="btn block" href="/?role=tv">Открыть экран</a></article></div><p class="small muted">Все устройства должны быть в одной локальной сети. Интернет не нужен.</p></section>';
+    '<article class="panel homecard"><div class="homeicon">▣</div><div><h2>Большой экран</h2><p class="muted">Создать игровую комнату и показать QR-код на телевизоре.</p></div>'+button('Создать комнату','create','primary block')+'</article>'+
+    '<article class="panel homecard"><div class="homeicon">●</div><div><h2>Подключиться</h2><p class="muted">Войти в комнату игроком или ведущим.</p></div><a class="btn block" href="/?role=player">Присоединиться</a></article>'+
+    '<article class="panel homecard"><div class="homeicon">✦</div><div><h2>Готовая комната</h2><p class="muted">Открыть уже созданную комнату на большом экране.</p></div><a class="btn block" href="/?role=tv">Открыть экран</a></article></div><p class="small muted">Все устройства должны быть в одной локальной сети. Интернет не нужен.</p></section>';
+}
+function renderTvSetup(){
+  app.className='television';
+  const recent=lastRoom();
+  app.innerHTML=header(button('На весь экран','fullscreen','smallbtn ghost'))+'<section class="tv-start"><div class="hero"><h1>ЭФИР<span>.</span></h1><p class="lead">Создайте комнату. Игроки и ведущий подключатся по QR-коду.</p></div><div class="panel section tv-start-panel">'+button('Создать комнату','create','primary block tv-create')+
+    (recent?'<a class="btn block" href="'+E(url('tv',recent))+'">Вернуться в комнату '+E(recent)+'</a>':'')+'<div class="rule"></div><form id="tvJoinForm" class="stack"><label class="field">Или откройте существующую комнату<input id="joinCode" class="roominput" maxlength="5" autocomplete="off" placeholder="ABCDE" required></label><button class="btn block" type="submit">Подключить экран</button></form></div></section>';
 }
 function renderJoin(){
   app.className='app playerapp';
-  const tv=role==='tv';
-  app.innerHTML=header()+'<section class="join panel"><h2>'+(tv?'Большой экран':'Войти в эфир')+'</h2><p class="muted">'+(tv?'Введите код комнаты, который видит ведущий.':'Введите код с телевизора и своё имя.')+'</p>'+
+  app.innerHTML=header()+'<section class="join panel"><h2>Войти в эфир</h2><p class="muted">'+(room?'Выберите свою роль и подключитесь к комнате.':'Введите код с телевизора и своё имя.')+'</p>'+
     '<form id="joinForm" class="stack"><label class="field">Код комнаты<input id="joinCode" class="roominput" maxlength="5" autocomplete="off" placeholder="ABCDE" required value="'+E(room)+'"></label>'+
-    (tv?'':'<label class="field">Ваше имя<input id="joinName" autocomplete="nickname" maxlength="24" placeholder="Например, Артём" required></label><div class="field">Аватар<div class="avatar-options">'+avatars.map(a=>'<button type="button" class="'+(a===selectedAvatar?'active':'')+'" data-act="avatar" data-avatar="'+E(a)+'">'+E(a)+'</button>').join('')+'</div></div>')+
-    '<button class="btn primary block" type="submit">'+(tv?'Подключить экран':'Войти в игру')+'</button></form></section>';
+    '<label class="field">Ваше имя<input id="joinName" autocomplete="nickname" maxlength="24" placeholder="Например, Артём" required></label><div class="field">Аватар игрока<div class="avatar-options">'+avatars.map(a=>'<button type="button" class="'+(a===selectedAvatar?'active':'')+'" data-act="avatar" data-avatar="'+E(a)+'">'+E(a)+'</button>').join('')+'</div></div>'+
+    '<button class="btn primary block" type="submit" data-join="player">Войти игроком</button><button class="btn block" type="submit" data-join="host">Стать ведущим</button><p class="small muted">Для роли ведущего потребуется подтверждение на телевизоре.</p></form></section>';
+}
+function claimContent(){
+  return '<section class="join panel"><span class="badge" style="justify-self:start">Ведущий</span><h2>Запрос отправлен</h2><p class="muted">Подтвердите своё имя на телевизоре. Панель ведущего откроется здесь автоматически.</p><div class="notice"><i class="dot"></i> Ожидаем подтверждения</div>'+button('Отменить запрос','cancel-host','ghost block')+'</section>';
 }
 function avatar(p){return '<span class="avatar" style="--accent:'+E(p.color)+'">'+E(p.avatar)+'</span>'}
 function person(p,{controls=false,rank='',active=false,kick=false}={}){
@@ -151,7 +168,15 @@ function hostFinal(){
   (hasOwn(f.judgments,p.id)?'<span class="'+(f.judgments[p.id]?'positive':'negative')+'">'+(f.judgments[p.id]?'✓ Верно':'× Неверно')+'</span>':'<div class="row">'+act('Верно','judge_final','primary smallbtn','data-player="'+p.id+'" data-correct="true"')+act('Неверно','judge_final','danger smallbtn','data-player="'+p.id+'" data-correct="false"')+'</div>')+'</div>').join('')+'</div>'+act('Показать результаты','finish','primary block',disabled(Object.keys(f.judgments).length!==s.players.length));
 }
 function tvContent(){
-  if(s.phase==='lobby')return '<section class="tv-lobby"><div class="section"><span class="badge" style="justify-self:start">Присоединяйтесь к игре</span><h1>'+E(s.title)+'</h1><div class="tventry"><img class="qr" alt="QR-код для входа" src="'+E(qrUrl())+'"><div><p class="muted">Код комнаты</p><div class="roomcode">'+E(room)+'</div><p class="url">'+E(joinUrl())+'</p></div></div><p class="muted">Откройте камеру телефона, наведите на QR-код и введите имя.</p></div><div class="panel section"><h2>Игроки · '+s.players.length+'</h2><div class="playerlist">'+listPlayers()+'</div><p class="muted">Ведущий начнёт игру, когда все будут готовы.</p></div></section>';
+  if(s.phase==='lobby'){
+    const manage=s.role==='screen';
+    const requests=s.hostRequests||[];
+    const addressSelector=manage&&info.addresses?.length>1?'<label class="field tv-address">Сетевой адрес<select id="lanAddress">'+[...new Set([info.address,...info.addresses])].map(a=>'<option value="'+E(a)+'" '+(a===info.address?'selected':'')+'>'+E(a)+'</option>').join('')+'</select></label>':'';
+    const hostStatus=s.hostReady?'<div class="spread"><div><span class="small muted">Ведущий</span><h3 class="positive">'+E(s.hostName||'Подключён')+'</h3></div>'+(manage?button('Сменить','release-host','smallbtn ghost'):'')+'</div>':
+      '<div class="stack"><h3>Ожидаем ведущего</h3><p class="small muted">Отсканируйте этот же QR-код и выберите «Стать ведущим».</p>'+
+      (manage?requests.map(r=>'<div class="host-request"><strong>'+E(r.name)+'</strong><div class="row">'+button('Подтвердить','approve-host','primary smallbtn','data-request="'+E(r.id)+'"')+button('Отклонить','reject-host','smallbtn ghost','data-request="'+E(r.id)+'"')+'</div></div>').join(''):'')+'</div>';
+    return '<section class="tv-lobby"><div class="section"><span class="badge" style="justify-self:start">Присоединяйтесь к игре</span><h1>'+E(s.title)+'</h1><div class="tventry"><img class="qr" alt="QR-код для входа игрока или ведущего" src="'+E(qrUrl())+'"><div><p class="muted">Код комнаты</p><div class="roomcode">'+E(room)+'</div><p class="url">'+E(joinUrl())+'</p></div></div><p class="muted">Наведите камеру телефона на QR-код и выберите роль.</p>'+addressSelector+'</div><div class="panel section">'+hostStatus+'<div class="rule"></div><h2>Игроки · '+s.players.length+'</h2><div class="playerlist">'+listPlayers()+'</div><p class="muted">'+(s.hostReady?'Ведущий начнёт игру, когда все будут готовы.':'Ожидаем подключения ведущего и игроков.')+'</p></div></section>';
+  }
   let inner='';
   if(s.phase==='board')inner='<div class="spread"><div>'+roundLabel()+'<h1>'+E(s.title)+'</h1></div><div class="notice">Выбирает: '+E(who(s.selector))+'</div></div>'+board(false);
   else if(s.phase==='auction')inner='<section class="tv-question"><div class="question"><div class="eyebrow">'+E(s.question.category)+' · АУКЦИОН</div><div class="qtext">Сделайте ставки</div><div class="amount">Номинал '+s.auction.min+'</div><div class="notice">Ставки приняты: '+s.auction.submitted.length+' / '+s.players.length+'</div></div></section>';
@@ -196,9 +221,9 @@ function render(){
   let selection=null;try{if(focusKey)selection=[oldActive.selectionStart,oldActive.selectionEnd]}catch{}
   const oldMedia=app.querySelector('video,audio');
   let oldMediaSrc=oldMedia?.getAttribute('src');
-  app.className=role==='tv'?'television':role==='player'?'playerapp':'app';
+  app.className=role==='tv'?'television':['player','claim'].includes(role)?'playerapp':'app';
   const extra=role==='tv'?button('На весь экран','fullscreen','smallbtn ghost'):'';
-  app.innerHTML=header(extra)+(role==='tv'?tvContent():role==='host'?hostContent():playerContent());
+  app.innerHTML=header(extra)+(role==='tv'?tvContent():role==='host'?hostContent():role==='claim'?claimContent():playerContent());
   if(oldMedia&&oldMediaSrc){
     const fresh=app.querySelector('video,audio');
     if(fresh&&fresh.getAttribute('src')===oldMediaSrc)fresh.replaceWith(oldMedia);
@@ -262,8 +287,15 @@ document.addEventListener('click',async e=>{
   const a=el.dataset.act;
   if(a.startsWith('edit-'))return editorAction(a.slice(5),el);
   if(a==='create'){
-    el.disabled=true;try{const r=await api('/api/create',{});setToken('host',r.room,r.token);location.href=url('host',r.room)+'#'+encodeURIComponent(r.token)}catch(err){notify(err.message,true);el.disabled=false}
-  }else if(a==='avatar'){selectedAvatar=el.dataset.avatar;for(const x of app.querySelectorAll('.avatar-options button'))x.classList.toggle('active',x===el)}
+    el.disabled=true;try{const r=await api('/api/create',{mode:'tv'});setToken('tv',r.room,r.token);rememberRoom(r.room);location.href=url('tv',r.room)}catch(err){notify(err.message,true);el.disabled=false}
+  }else if(a==='approve-host'||a==='reject-host'){sendAction(a==='approve-host'?'approve_host':'reject_host',{request:el.dataset.request})}
+  else if(a==='release-host'){if(confirm('Сменить ведущего? Текущий ведущий потеряет доступ.'))sendAction('release_host')}
+  else if(a==='cancel-host'){
+    el.disabled=true;
+    try{await api('/api/action',{room,token:getToken('claim'),turn:s.turn,action:'cancel_host'});clearToken('claim');es?.close();location.replace('/?room='+encodeURIComponent(room))}
+    catch(err){notify(err.message,true);el.disabled=false}
+  }
+  else if(a==='avatar'){selectedAvatar=el.dataset.avatar;for(const x of app.querySelectorAll('.avatar-options button'))x.classList.toggle('active',x===el)}
   else if(a==='copy')copyText(el.dataset.copy==='host'?hostUrl():joinUrl());
   else if(a==='fullscreen'){try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else notify('Используйте полноэкранный режим браузера')}catch{notify('Полноэкранный режим недоступен')}}
   else if(a==='choose')sendAction('choose',{category:Number(el.dataset.category),question:Number(el.dataset.question)});
@@ -281,14 +313,20 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('submit',async e=>{
   const f=e.target;e.preventDefault();
-  if(f.id==='joinForm'){
+  if(f.id==='joinForm'||f.id==='tvJoinForm'){
     const code=document.getElementById('joinCode').value.trim().toUpperCase();
     if(!/^[A-Z2-9]{5}$/.test(code))return notify('Введите пятизначный код комнаты.',true);
-    if(role==='tv'){navigate('tv',code);return}
-    if(getToken('player',code)){navigate('player',code);return}
-    const submit=f.querySelector('button[type=submit]');submit.disabled=true;
-    try{const res=await api('/api/join',{room:code,name:document.getElementById('joinName').value,avatar:selectedAvatar});setToken('player',code,res.token);location.href=url('player',code)+'#'+encodeURIComponent(res.token)}
-    catch(err){notify(err.message,true);submit.disabled=false}
+    if(f.id==='tvJoinForm'){navigate('tv',code);return}
+    const asHost=e.submitter?.dataset.join==='host';
+    const target=asHost?'host':'player';
+    if(getToken(target,code)){navigate(target,code);return}
+    if(asHost&&getToken('claim',code)){navigate('claim',code);return}
+    const buttons=f.querySelectorAll('button[type=submit]');buttons.forEach(b=>b.disabled=true);
+    try{
+      const data={room:code,name:document.getElementById('joinName').value,avatar:selectedAvatar};
+      const res=await api(asHost?'/api/request-host':'/api/join',data);
+      const nextRole=asHost?'claim':'player';setToken(nextRole,code,res.token);location.href=url(nextRole,code);
+    }catch(err){notify(err.message,true);buttons.forEach(b=>b.disabled=false)}
   }else if(f.id==='settingsForm'){sendAction('settings',{buzzSeconds:Number(f.elements.buzz.value),answerSeconds:Number(f.elements.answer.value)})}
   else if(f.id==='bidForm')sendAction('bid',{value:Number(f.elements.value.value)});
   else if(f.id==='finalBetForm')sendAction('final_bet',{value:Number(f.elements.value.value)});
@@ -303,9 +341,15 @@ editor.addEventListener('cancel',e=>{e.preventDefault();if(confirm('Закрыт
   }
   try{info=await api('/api/info')}catch{}
   if(!role){renderHome();return}
-  if(!['tv','player','host'].includes(role)){renderHome();return}
+  if(!['tv','player','host','claim'].includes(role)){renderHome();return}
   if(role==='host'&&!room){renderError('Создайте игровую комнату','Нажмите «Создать игру» на главной странице.');return}
-  if(!room||(role==='player'&&!getToken())){renderJoin();return}
+  if(role==='tv'&&!room){renderTvSetup();return}
+  if(role==='player'&&room&&params.get('choose')==='1'){clearToken('claim');renderJoin();return}
+  if(role==='player'&&room&&!getToken('player')){
+    if(getToken('host',room)){location.replace(url('host',room));return}
+    if(getToken('claim',room)){location.replace(url('claim',room));return}
+  }
+  if(!room||(role==='player'&&!getToken())||(role==='claim'&&!getToken())){renderJoin();return}
   if(role==='host'&&!getToken()){renderError('Требуется ключ ведущего','Откройте приватную ссылку ведущего или создайте новую игровую комнату.');return}
   connect();
 })();

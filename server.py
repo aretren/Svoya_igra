@@ -7,6 +7,7 @@ import secrets
 import socket
 import threading
 import time
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
@@ -129,13 +130,16 @@ class Handler(BaseHTTPRequestHandler):
                     need(len(ROOMS)<30,'Слишком много комнат. Перезапустите сервер.')
                     code=''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(5))
                     while code in ROOMS: code=''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(5))
-                    room=ROOMS[code]=Room(code,DEMO)
-                    result={'room':code,'token':room.host}
+                    mode=data.get('mode','host')
+                    need(mode in ('host','tv'),'Неизвестный режим создания комнаты.')
+                    room=ROOMS[code]=Room(code,DEMO,screen_managed=mode=='tv')
+                    result={'room':code,'token':room.screen if mode=='tv' else room.host}
                 else:
                     code=data.get('room','')
                     need(isinstance(code,str) and code.upper() in ROOMS,'Комната не найдена.')
                     room=ROOMS[code.upper()]
                     if path=='/api/join': result=room.join(data.get('name'),data.get('avatar'))
+                    elif path=='/api/request-host': result=room.request_host(data.get('name'))
                     elif path=='/api/action':
                         token=data.get('token','')
                         need(isinstance(token,str),'Неверный токен.')
@@ -175,6 +179,7 @@ class Server(ThreadingHTTPServer):
 
 def main():
     parser=argparse.ArgumentParser(description='Эфир — локальная викторина')
+    parser.add_argument('--open',action='store_true',help='Открыть большой экран в браузере после запуска')
     parser.add_argument('--port',type=int,default=8080)
     parser.add_argument('--bind',default='0.0.0.0')
     parser.add_argument('--advertise',help='Например http://192.168.1.12:8080')
@@ -186,6 +191,9 @@ def main():
     print(f'На этом компьютере: http://127.0.0.1:{server.server_port}',flush=True)
     for ip in server.ips: print(f'Для телефонов и ТВ: http://{ip}:{server.server_port}',flush=True)
     print('Откройте страницу в браузере. Ctrl+C — остановка.\n',flush=True)
+    if args.open:
+        # Start browser after binding the port, without blocking the server loop.
+        threading.Thread(target=lambda: webbrowser.open(f'http://127.0.0.1:{server.server_port}/?role=tv'),daemon=True).start()
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally: server.server_close()

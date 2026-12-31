@@ -67,9 +67,12 @@ def clean_pack(raw):
     return result
 
 class Room:
-    def __init__(self, code, pack):
+    def __init__(self, code, pack, screen_managed=False):
         self.code = code
-        self.host = secrets.token_urlsafe(24)
+        self.screen = secrets.token_urlsafe(24) if screen_managed else None
+        self.host = None if screen_managed else secrets.token_urlsafe(24)
+        self.host_name = None
+        self.host_requests = {}
         self.pack = clean_pack(pack)
         self.players = {}
         self.phase = 'lobby'
@@ -99,10 +102,45 @@ class Room:
         self.touch()
     def role(self, token):
         if not isinstance(token,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',token): return 'tv',None
-        if token and secrets.compare_digest(token, self.host): return 'host', None
+        if self.host and secrets.compare_digest(token, self.host): return 'host', None
+        if self.screen and secrets.compare_digest(token, self.screen): return 'screen', None
+        for request in self.host_requests.values():
+            if secrets.compare_digest(token, request['token']): return 'claimant', None
         for pid, p in self.players.items():
             if token and secrets.compare_digest(token, p['token']): return 'player', pid
         return 'tv', None
+    def request_host(self, name):
+        need(self.screen is not None, 'Эта комната создана ведущим. Присоединитесь как игрок.')
+        need(self.host is None and self.phase == 'lobby', 'Ведущий уже назначен или игра началась.')
+        need(len(self.host_requests) < 10, 'Слишком много запросов. Попросите удалить лишние на ТВ.')
+        name = string(name, 'имя ведущего', 24)
+        rid = secrets.token_hex(5)
+        token = secrets.token_urlsafe(24)
+        self.host_requests[rid] = {'id': rid, 'name': name, 'token': token}
+        self.touch()
+        return {'room': self.code, 'token': token}
+
+    def screen_action(self, data):
+        cmd = data.get('action')
+        need(self.phase == 'lobby', 'Настройка ведущего доступна в лобби.')
+        if cmd in ('approve_host','reject_host'):
+            rid = data.get('request')
+            need(isinstance(rid, str) and rid in self.host_requests, 'Запрос уже обработан.')
+            request = self.host_requests.pop(rid)
+            if cmd == 'approve_host':
+                need(self.host is None, 'Ведущий уже назначен.')
+                self.host = request['token']
+                self.host_name = request['name']
+                self.host_requests.clear()
+        elif cmd == 'release_host':
+            need(self.host is not None, 'Ведущий не назначен.')
+            self.host = None
+            self.host_name = None
+            self.host_requests.clear()
+        else:
+            raise GameError('С экрана можно только назначать ведущего.')
+        self.touch()
+
     def join(self, name, avatar=None):
         need(self.phase == 'lobby', 'Игра уже началась. Дождитесь новой партии.')
         need(len(self.players) < MAX_PLAYERS, 'В комнате уже 20 участников.')
@@ -166,7 +204,10 @@ class Room:
              'deadline':self.deadline,'title':self.pack['title'],'roundName':self.pack['rounds'][self.round]['name'],
              'round':self.round+1,'roundCount':len(self.pack['rounds']),'players':self.public_players(),'board':board,
              'selector':self.selector,'responder':self.responder,'blocked':list(self.blocked),'last':self.last,'settings':self.settings,
-             'current':list(self.current) if self.current is not None else None,'hasFinal':bool(self.pack.get('final'))}
+             'current':list(self.current) if self.current is not None else None,'hasFinal':bool(self.pack.get('final')),
+             'screenManaged':self.screen is not None,'hostReady':self.host is not None,'hostName':self.host_name}
+        if role == 'screen':
+            s['hostRequests'] = [{'id':r['id'],'name':r['name']} for r in self.host_requests.values()]
         q = self.question()
         if q:
             s['question'] = {'value':self.worth(),'category':cats[self.current[0]]['name'],'kind':q['kind']}
@@ -197,7 +238,15 @@ class Room:
     def action(self, token, data):
         self.tick()
         role, pid = self.role(token)
-        need(role != 'tv','Нет прав на управление.')
+        if role == 'screen':
+            self.screen_action(data)
+            return
+        if role == 'claimant' and data.get('action') == 'cancel_host':
+            rid = next(rid for rid,r in self.host_requests.items() if secrets.compare_digest(token,r['token']))
+            del self.host_requests[rid]
+            self.touch()
+            return
+        need(role in ('host','player'),'Нет прав на управление.')
         cmd = data.get('action')
         if cmd not in ('settings','pack','adjust','kick'):
             need(data.get('turn') == self.turn,'Состояние уже изменилось. Повторите действие.')
