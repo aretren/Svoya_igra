@@ -21,10 +21,10 @@ function hostUrl(){return url('host',room,info.address)+'#'+encodeURIComponent(g
 function navigate(r,code){location.href=url(r,code)}
 function brand(){return '<a class="brand" href="/"><span class="brandmark">↗</span> ЭФИР</a>'}
 function header(extra=''){return '<header class="head">'+brand()+'<div class="status">'+(s?'<span class="badge mono">'+E(room)+'</span><span id="connection"><i class="dot '+(online?'':'off')+'"></i>'+ (online?'В сети':'Связь…')+'</span>':'')+extra+'</div></header>'}
-function button(label,act,cls='',attrs=''){return '<button class="btn '+cls+'" data-act="'+act+'" '+attrs+'>'+label+'</button>'}
+function button(label,act,cls='',attrs=''){return '<button type="button" class="btn '+cls+'" data-act="'+act+'" '+attrs+'>'+label+'</button>'}
 function act(label,cmd,cls='',attrs=''){return button(label,'command',cls,'data-cmd="'+cmd+'" '+attrs)}
 function disabled(flag){return flag?' disabled':''}
-function notify(message,error=false){const t=document.getElementById('toast');t.textContent=message;t.className='show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',4200)}
+function notify(message,error=false){if(editor.open){const msg=editor.querySelector('#editorStatus');if(msg){msg.textContent=message;msg.className='small '+(error?'negative':'positive');return}}const t=document.getElementById('toast');t.textContent=message;t.className='show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',4200)}
 async function api(path,body){
   const res=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});
   const data=await res.json();if(!res.ok)throw Error(data.error||'Ошибка сервера');return data;
@@ -233,7 +233,7 @@ function drawEditor(){
     });
     html+=editBtn('+ Тема','category',rp+'.categories')+'</div>';
   });
-  html+=editBtn('+ Раунд','round','rounds')+'<div class="editorround"><div class="spread"><h3>Финал</h3>'+editBtn(editPack.final?'Убрать финал':'+ Добавить финал','final')+'</div>'+(editPack.final?editField('Тема','final.category',editPack.final.category)+editField('Финальный вопрос','final.text',editPack.final.text,'textarea')+editField('Ответ','final.answer',editPack.final.answer,'textarea'):'<p class="muted small">Финал отключён.</p>')+'</div></div><div class="editorfoot"><span class="small muted">Поля вопроса и ответа обязательны.</span>'+button('Применить пакет','edit-save','primary')+'</div>';
+  html+=editBtn('+ Раунд','round','rounds')+'<div class="editorround"><div class="spread"><h3>Финал</h3>'+editBtn(editPack.final?'Убрать финал':'+ Добавить финал','final')+'</div>'+(editPack.final?editField('Тема','final.category',editPack.final.category)+editField('Финальный вопрос','final.text',editPack.final.text,'textarea')+editField('Ответ','final.answer',editPack.final.answer,'textarea'):'<p class="muted small">Финал отключён.</p>')+'</div></div><div class="editorfoot"><span class="small muted" id="editorStatus" role="status" aria-live="polite">Поля вопроса и ответа обязательны.</span>'+button('Применить пакет','edit-save','primary')+'</div>';
   editor.innerHTML=html;
 }
 function editGet(path){return path.split('.').reduce((obj,key)=>obj[key],editPack)}
@@ -304,6 +304,7 @@ editor.addEventListener('cancel',e=>{e.preventDefault();if(confirm('Закрыт
   try{info=await api('/api/info')}catch{}
   if(!role){renderHome();return}
   if(!['tv','player','host'].includes(role)){renderHome();return}
+  if(role==='host'&&!room){renderError('Создайте игровую комнату','Нажмите «Создать игру» на главной странице.');return}
   if(!room||(role==='player'&&!getToken())){renderJoin();return}
   if(role==='host'&&!getToken()){renderError('Требуется ключ ведущего','Откройте приватную ссылку ведущего или создайте новую игровую комнату.');return}
   connect();
