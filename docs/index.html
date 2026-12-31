@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10191e">
+  <meta name="description" content="Эфир — локальная викторина для компании. Телевизор показывает игровое поле, телефоны превращаются в кнопки ответа. Скачайте игру бесплатно.">
+  <title>Эфир — скачать викторину для компании</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap nav">
+      <a class="brand" href="#top" aria-label="Эфир, главная"><span class="mark" aria-hidden="true">↗</span> ЭФИР</a>
+      <nav aria-label="Основная навигация">
+        <a href="#how">Как играть</a>
+        <a href="#requirements">Что нужно</a>
+        <a class="nav-github" href="https://github.com/aretren/Svoya_igra">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+  <main id="top">
+    <section class="wrap hero">
+      <div class="hero-copy">
+        <p class="version"><span class="status-dot"></span> Версия 0.2</p>
+        <h1>Один экран.<br>Вся <span>компания.</span></h1>
+        <p class="lead">Викторина, в которой телевизор становится игровым полем, а телефоны — кнопками ответа. Выбирайте темы, отвечайте быстрее остальных и повышайте ставки.</p>
+        <a class="download" href="downloads/efir-v0.2.zip" download="efir-v0.2.zip"><span class="download-icon" aria-hidden="true">↓</span><span><strong>Скачать игру</strong><small>ZIP · v0.2 · Бесплатно</small></span></a>
+        <p class="compat">Windows, macOS и Linux · Требуется Python 3.9+</p>
+      </div>
+      <div class="preview" aria-label="Иллюстрация игрового поля и кнопки ответа на телефоне">
+        <div class="tvframe">
+          <div class="tvdisplay">
+            <div class="tvtop"><span class="mini-brand">↗ ЭФИР</span><span class="livestatus">● В игре</span></div>
+            <div class="tvtitle"><span>Разминка</span><span>Раунд 1</span></div>
+            <div class="demoboard" aria-hidden="true">
+              <div class="democat"><div>Планета</div><span>100</span><span>200</span><span class="used">—</span><span>400</span></div>
+              <div class="democat"><div>Кино</div><span>100</span><span class="used">—</span><span>300</span><span>400</span></div>
+              <div class="democat"><div>Наука</div><span>100</span><span>200</span><span class="chosen">300</span><span>400</span></div>
+              <div class="democat"><div>Еда</div><span>100</span><span>200</span><span>300</span><span>400</span></div>
+              <div class="democat"><div>Слова</div><span class="used">—</span><span>200</span><span>300</span><span>400</span></div>
+            </div>
+            <div class="demoscores"><span><i>◆</i> Анна <b>600</b></span><span><i>▲</i> Макс <b>400</b></span><span><i>●</i> Саша <b>200</b></span></div>
+          </div>
+        </div>
+        <div class="tvstand"></div>
+        <div class="phoneframe">
+          <div class="phonescreen">
+            <div class="phonebar"><b>↗ ЭФИР</b><span>●</span></div>
+            <div class="phonescore"><span>ВАШ СЧЁТ</span><strong>600</strong></div>
+            <div class="phonecategory">НАУКА <b>300</b></div>
+            <div class="phonetime"><i></i><span>12 с</span></div>
+            <div class="phonebuzzer">ОТВЕТИТЬ</div>
+            <p>Нажмите первым</p>
+          </div>
+        </div>
+        <div class="preview-caption">Иллюстрация игрового интерфейса</div>
+      </div>
+    </section>
+    <section class="wrap stats" aria-label="Возможности игры">
+      <div><strong>20</strong><span>игроков в комнате</span></div>
+      <div><strong>40</strong><span>вопросов в стартовом пакете</span></div>
+      <div><strong>1 QR</strong><span>для всех участников</span></div>
+      <div><strong>Офлайн</strong><span>игра в локальной сети</span></div>
+    </section>
+    <section class="wrap content" id="how">
+      <div class="sectionheading"><h2>Начните за три шага</h2><p>Телефоны не нужно настраивать или устанавливать на них приложения.</p></div>
+      <div class="steps">
+        <article class="step"><div class="step-icon" aria-hidden="true">↓</div><div><h3>Скачайте и распакуйте</h3><p>Установите Python 3.9+ при необходимости. Откройте <code>start.bat</code> на компьютере, подключённом к ТВ.</p></div></article>
+        <article class="step"><div class="step-icon" aria-hidden="true">▣</div><div><h3>Создайте комнату</h3><p>Браузер откроет большой экран. Нажмите «Создать комнату» — появится QR-код.</p></div></article>
+        <article class="step"><div class="step-icon" aria-hidden="true">◆</div><div><h3>Сканируйте и играйте</h3><p>Все участники заходят по одному QR-коду, выбирают роль. Подтвердите ведущего на ТВ.</p></div></article>
+      </div>
+    </section>
+    <section class="wrap content features" aria-label="Игровые возможности">
+      <article><span class="feature-symbol" aria-hidden="true">●</span><h3>На скорость</h3><p>Сервер определяет, кто первым нажал кнопку. Очки обновляются у всех устройств одновременно.</p></article>
+      <article><span class="feature-symbol" aria-hidden="true">✦</span><h3>Аукционы и финал</h3><p>Рискуйте очками, выбирайте ставки и боритесь за первое место до финального вопроса.</p></article>
+      <article><span class="feature-symbol" aria-hidden="true">▦</span><h3>Свои вопросы</h3><p>Редактор пакетов с темами, раундами, изображениями, видео и аудио.</p></article>
+    </section>
+    <section class="wrap content" id="requirements">
+      <div class="requirements">
+        <div><h2>Что понадобится</h2><p class="muted">Установку выполняем только на компьютере. Браузеры телефонов работают по локальной ссылке.</p></div>
+        <div class="require-list">
+          <div><span aria-hidden="true">✓</span><div><strong>Компьютер с Python 3.9+</strong><p><a href="https://www.python.org/downloads/">Скачать Python</a>, если его нет. На Windows — <code>start.bat</code>, на macOS/Linux — <code>python3 server.py --open</code>.</p></div></div>
+          <div><span aria-hidden="true">✓</span><div><strong>Телевизор или проектор</strong><p>Подключите его к компьютеру, например по HDMI.</p></div></div>
+          <div><span aria-hidden="true">✓</span><div><strong>Одна домашняя сеть</strong><p>Телефоны и компьютер должны быть доступны друг другу. Если система запросит разрешение на сетевой доступ, выберите частную сеть.</p></div></div>
+        </div>
+      </div>
+      <div class="faq">
+        <details><summary>Можно ли играть прямо на этой странице?</summary><p>Нет, эта страница предназначена для скачивания. Запустите игру на своём компьютере; браузер откроет локальный игровой экран.</p></details>
+        <details><summary>Нужен ли интернет во время игры?</summary><p>Нет. После скачивания и установки Python достаточно одной домашней сети Wi-Fi/LAN.</p></details>
+        <details><summary>Телефон не открывает QR-ссылку. Что делать?</summary><p>Проверьте, что телефон подключён к основной домашней сети, а компьютер разрешает локальные подключения. Если на ПК несколько сетей, выберите другой сетевой адрес на экране комнаты.</p></details>
+      </div>
+    </section>
+    <section class="wrap finalcall">
+      <div><h2>Готовы выйти в эфир?</h2><p>Соберите компанию и создайте первую комнату.</p></div>
+      <a class="download" href="downloads/efir-v0.2.zip" download="efir-v0.2.zip"><span class="download-icon" aria-hidden="true">↓</span><span><strong>Скачать игру</strong><small>Версия 0.2</small></span></a>
+    </section>
+  </main>
+  <footer class="wrap footer"><a class="brand" href="#top"><span class="mark" aria-hidden="true">↗</span> ЭФИР</a><p>Самостоятельный проект для домашних викторин.</p><a href="https://github.com/aretren/Svoya_igra">Исходный код на GitHub ↗</a></footer>
+</body>
+</html>
