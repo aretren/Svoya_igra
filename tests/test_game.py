@@ -1,0 +1,151 @@
+import concurrent.futures
+import json
+import threading
+import time
+import unittest
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+
+from game import GameError, Room, clean_pack
+from qr import matrix
+from server import Handler, Server, ROOMS, LOCK
+
+PACK={'title':'Тест','rounds':[{'name':'Раунд','categories':[{'name':'Тема','questions':[
+    {'value':100,'text':'Первый вопрос','answer':'Секрет'},
+    {'value':200,'text':'Второй вопрос','answer':'Второй ответ','kind':'auction'}
+]}]}], 'final':{'category':'Финал','text':'Финальный вопрос','answer':'Финальный ответ'}}
+
+class GameTest(unittest.TestCase):
+    def setUp(self):
+        self.r=Room('ABCDE',PACK)
+        self.a=self.r.join('Артём')
+        self.b=self.r.join('Лера')
+        self.host=self.r.host
+    def action(self,token,cmd,**kwargs): self.r.action(token,{'turn':self.r.turn,'action':cmd,**kwargs})
+    def test_complete_match(self):
+        self.action(self.host,'start')
+        with self.assertRaises(GameError): self.action(self.b['token'],'choose',category=0,question=0)
+        self.action(self.a['token'],'choose',category=0,question=0)
+        self.assertNotIn('answer',self.r.snapshot()['question'])
+        self.assertNotIn('pack',self.r.snapshot(self.a['token']))
+        self.action(self.host,'open')
+        oldturn=self.r.turn
+        self.action(self.a['token'],'buzz')
+        with self.assertRaises(GameError): self.r.action(self.b['token'],{'action':'buzz','turn':oldturn})
+        self.action(self.host,'wrong')
+        self.assertEqual(self.r.players[self.a['id']]['score'],-100)
+        with self.assertRaises(GameError): self.action(self.a['token'],'buzz')
+        self.action(self.b['token'],'buzz')
+        self.action(self.host,'correct')
+        self.assertEqual(self.r.snapshot()['question']['answer'],'Секрет')
+        self.assertEqual(self.r.selector,self.b['id'])
+        self.action(self.host,'continue')
+        self.action(self.b['token'],'choose',category=0,question=1)
+        self.assertNotIn('text',self.r.snapshot()['question'])
+        self.action(self.a['token'],'bid',value=200)
+        self.action(self.b['token'],'bid',value=200)
+        self.assertNotIn('bids',self.r.snapshot(self.b['token'])['auction'])
+        self.action(self.host,'close_auction')
+        self.assertEqual(self.r.auction_winner,self.a['id'])
+        self.action(self.host,'open')
+        self.assertEqual(self.r.responder,self.a['id'])
+        self.action(self.host,'correct')
+        self.action(self.host,'continue')
+        self.assertEqual(self.r.phase,'round_end')
+        self.action(self.host,'next_round')
+        self.assertEqual(self.r.phase,'final_bet')
+        self.assertNotIn('text',self.r.snapshot()['final'])
+        self.action(self.a['token'],'final_bet',value=100)
+        self.action(self.b['token'],'final_bet',value=50)
+        self.action(self.host,'open_final')
+        self.action(self.a['token'],'final_answer',value='Финальный ответ')
+        self.action(self.b['token'],'final_answer',value='Нет')
+        self.assertNotIn('answers',self.r.snapshot()['final'])
+        self.action(self.host,'review_final')
+        self.action(self.host,'judge_final',player=self.a['id'],correct=True)
+        self.action(self.host,'judge_final',player=self.b['id'],correct=False)
+        self.action(self.host,'finish')
+        self.assertEqual(self.r.players[self.a['id']]['score'],200)
+        self.assertEqual(self.r.players[self.b['id']]['score'],50)
+        self.assertEqual(self.r.snapshot()['final']['answer'],'Финальный ответ')
+        self.action(self.host,'reset')
+        self.assertEqual(self.r.phase,'lobby')
+        self.assertTrue(all(p['score']==0 for p in self.r.players.values()))
+    def test_timeout_skip_and_validation(self):
+        with self.assertRaises(GameError): self.r.join(' артём ')
+        with self.assertRaises(GameError): self.action(self.a['token'],'start')
+        self.action(self.host,'start')
+        self.action(self.host,'choose',category=0,question=0)
+        self.action(self.host,'open')
+        self.r.deadline=time.time()-1
+        self.r.tick()
+        self.assertEqual(self.r.phase,'reveal')
+        self.action(self.host,'continue')
+        with self.assertRaises(GameError): self.action(self.host,'choose',category=0,question=0)
+        self.assertEqual(self.r.role('не-токен'),('tv',None))
+        with self.assertRaises(GameError): clean_pack({'title':'a','rounds':[]})
+    def test_qr_shape(self):
+        grid=matrix('http://192.168.0.1:8080/?room=ABCDE')
+        self.assertEqual(len(grid),29)
+        self.assertTrue(all(len(row)==29 and all(type(v) is bool for v in row) for row in grid))
+        with self.assertRaises(ValueError): matrix('x'*54)
+
+class HttpTest(unittest.TestCase):
+    def setUp(self):
+        self.server=Server(('127.0.0.1',0),Handler)
+        self.server.ips=['127.0.0.1']; self.server.advertise=None
+        self.thread=threading.Thread(target=self.server.serve_forever,daemon=True); self.thread.start()
+        self.base=f'http://127.0.0.1:{self.server.server_port}'
+    def tearDown(self):
+        self.server.shutdown(); self.server.server_close()
+        with LOCK: ROOMS.clear()
+    def request(self,path,body=None):
+        req=Request(self.base+path,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'} if body is not None else {})
+        with urlopen(req,timeout=4) as resp:
+            return json.loads(resp.read())
+    def test_two_players_and_tv_sse(self):
+        created=self.request('/api/create',{})
+        code=created['room']; host=created['token']
+        a=self.request('/api/join',{'room':code,'name':'Артём'})
+        b=self.request('/api/join',{'room':code,'name':'Лера'})
+        def state(token=''):return self.request('/api/state?room='+code+'&token='+token)
+        def command(tok,cmd,**extra):return self.request('/api/action',{'room':code,'token':tok,'action':cmd,'turn':state()['turn'],**extra})
+        self.assertEqual(len(state()['players']),2)
+        self.assertNotIn('token',state()['players'][0])
+        self.assertNotIn('pack',state())
+        with self.assertRaises(HTTPError): self.request('/api/action',{'room':code,'token':'','action':'start','turn':0})
+        command(host,'start')
+        command(host,'choose',category=0,question=0)
+        command(host,'open')
+        t=state()['turn']
+        # Two simultaneous network requests. Exactly one wins.
+        def buzz(p):
+            try:return self.request('/api/action',{'room':code,'token':p['token'],'action':'buzz','turn':t})['ok']
+            except HTTPError:return False
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            result=list(pool.map(buzz,[a,b]))
+        self.assertEqual(sum(result),1)
+        tv=state()
+        self.assertEqual(tv['phase'],'answering')
+        self.assertIn(tv['responder'],[a['id'],b['id']])
+        self.assertNotIn('answer',tv['question'])
+        # A TV receives a full state, then a later change without polling.
+        with urlopen(self.base+'/api/events?room='+code,timeout=5) as stream:
+            def event():
+                while True:
+                    line=stream.readline().decode()
+                    if line.startswith('data: '):return json.loads(line[6:])
+                    if not line:raise AssertionError('SSE closed')
+            first=event()
+            self.assertEqual(first['phase'],'answering')
+            command(host,'correct')
+            second=event()
+            self.assertEqual(second['phase'],'reveal')
+            self.assertIn('answer',second['question'])
+            self.assertEqual(sum(p['score'] for p in second['players']),100)
+        # HTML and static paths work, while direct demo answers are not exposed.
+        with urlopen(self.base+'/',timeout=4) as resp:self.assertIn(b'/app.js',resp.read())
+        with urlopen(self.base+'/api/qr?room='+code,timeout=4) as resp:self.assertIn(b'<svg',resp.read())
+        with self.assertRaises(HTTPError): urlopen(self.base+'/packs/demo.json',timeout=4)
+
+if __name__=='__main__': unittest.main()
