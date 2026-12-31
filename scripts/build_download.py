@@ -14,7 +14,7 @@ FILES = (
     "packs/demo.json", "media/.gitkeep",
 )
 
-def build(version="0.4"):
+def build(version="0.5"):
     if not version or not all(c in "0123456789." for c in version):
         raise ValueError("Invalid version")
     destination = ROOT / "docs" / "downloads" / f"efir-v{version}.zip"
@@ -34,5 +34,5 @@ def build(version="0.4"):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="0.4")
+    parser.add_argument("--version", default="0.5")
     build(parser.parse_args().version)

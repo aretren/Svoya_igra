@@ -129,7 +129,7 @@ class Room:
         self.turn += 1
         self.paused_remaining = None
         if self.automatic and seconds is None:
-            seconds = {'board':25,'auction':20,'reading':5,'reveal':12,'round_end':10,'final_bet':25,'final_answer':40}.get(phase)
+            seconds = {'board':25,'auction':20,'reading':5,'checking':15,'reveal':12,'round_end':10,'final_bet':25,'final_answer':40,'final_review':20}.get(phase)
             if phase=='reading' and self.question():
                 seconds=max(4,min(12,3+len(self.question()['text'])//35))
                 if self.question().get('media'): seconds=max(seconds,10)
@@ -219,12 +219,18 @@ class Room:
         for pid in self.players:self.final_bets.setdefault(pid,0)
         self.transition('final_answer')
 
-    def finish_automatic_final(self):
-        f=self.pack['final']
+    def open_automatic_final_review(self):
         for pid in self.players:
-            self.final_answers.setdefault(pid,'')
-            correct=answer_matches(self.final_answers[pid],f)
-            self.final_judgments[pid]=correct
+            if pid not in self.final_answers:
+                self.final_answers[pid]=''
+                self.final_judgments[pid]=False
+        self.transition('final_review')
+        if len(self.final_judgments)==len(self.players):
+            self.finish_automatic_final()
+
+    def finish_automatic_final(self):
+        for pid in self.players:
+            correct=self.final_judgments.setdefault(pid,False)
             self.players[pid]['score']+=self.final_bets[pid]*(1 if correct else -1)
         self.transition('finished')
 
@@ -235,23 +241,6 @@ class Room:
         self.final_bets.clear();self.final_answers.clear();self.final_judgments.clear()
         self.auction_bids.clear();self.auction_winner=None;self.auction_value=None
         self.transition('lobby')
-
-    def correct_attempt(self, number):
-        need(self.phase=='reveal' and type(number) is int and 0<=number<len(self.attempts),'Ответ уже закрыт.')
-        selected=self.attempts[number]
-        need(not selected['correct'] and not selected.get('void') and bool(selected.get('text')),'Этот ответ нельзя исправить.')
-        # If the group accepts an earlier answer, later attempts would never
-        # have happened. Undo their score changes instead of awarding twice.
-        for later in self.attempts[number+1:]:
-            if not later.get('void'):
-                self.players[later['player']]['score']-=later['delta']
-                later['void']=True
-        self.players[selected['player']]['score']+=self.worth()-selected['delta']
-        selected['correct']=True
-        selected['delta']=self.worth()
-        self.selector=selected['player']
-        self.last={'player':selected['player'],'delta':self.worth(),'message':'Ответ засчитан после уточнения'}
-        self.touch()
 
     def automatic_screen_action(self,data):
         cmd=data.get('action')
@@ -282,15 +271,6 @@ class Room:
         elif cmd=='continue':
             need(self.phase=='reveal','Сначала завершите вопрос.')
             self.continue_question()
-        elif cmd=='correct_attempt':
-            self.correct_attempt(data.get('attempt'))
-        elif cmd=='correct_final':
-            pid=data.get('player')
-            need(self.phase=='finished' and isinstance(pid,str) and pid in self.final_judgments,'Ответ не найден.')
-            need(not self.final_judgments[pid] and bool(self.final_answers.get(pid)),'Ответ уже засчитан или отсутствует.')
-            self.final_judgments[pid]=True
-            self.players[pid]['score']+=2*self.final_bets[pid]
-            self.touch()
         else:raise GameError('Это действие недоступно в автоматической игре.')
 
     def join(self, name, avatar=None):
@@ -329,12 +309,12 @@ class Room:
         self.last = self.last or {'message':reason}
         self.transition('reveal')
     def judge(self, correct, submitted=None, timed_out=False):
-        need(self.phase == 'answering' and self.responder in self.players, 'Никто не отвечает.')
+        need(self.phase in ('answering','checking') and self.responder in self.players, 'Никто не отвечает.')
         pid = self.responder
         delta = self.worth() if correct else -self.worth()
         self.players[pid]['score'] += delta
-        self.last = {'player':pid,'delta':delta,'message':'Верно!' if correct else 'Время вышло' if timed_out else 'Ответ не совпал' if self.automatic else 'Неверно'}
-        if self.automatic:self.attempts.append({'player':pid,'text':submitted or '', 'correct':correct,'delta':delta,'void':False})
+        self.last = {'player':pid,'delta':delta,'message':'Верно!' if correct else 'Время вышло' if timed_out else 'Неверно'}
+        if self.automatic:self.attempts.append({'player':pid,'correct':correct,'delta':delta,'timedOut':timed_out})
         self.responder = None
         if correct:
             self.selector = pid
@@ -356,11 +336,13 @@ class Room:
         elif self.phase=='auction':self.close_auction()
         elif self.phase=='reading':self.open_question()
         elif self.phase=='buzz':self.reveal('Время вышло')
-        elif self.phase=='answering':self.judge(False,timed_out=True)
+        elif self.phase=='answering':self.transition('checking')
+        elif self.phase=='checking':self.judge(False,timed_out=True)
         elif self.phase=='reveal':self.continue_question()
         elif self.phase=='round_end':self.next_round()
         elif self.phase=='final_bet':self.open_final()
-        elif self.phase=='final_answer':self.finish_automatic_final()
+        elif self.phase=='final_answer':self.open_automatic_final_review()
+        elif self.phase=='final_review':self.finish_automatic_final()
     def public_players(self):
         return [{k:v for k,v in p.items() if k != 'token'} for p in self.players.values()]
     def snapshot(self, token=''):
@@ -382,9 +364,10 @@ class Room:
             if self.phase != 'auction' or role == 'host':
                 s['question']['text'] = q['text']
                 if 'media' in q: s['question']['media'] = q['media']
-            if role == 'host' or self.phase == 'reveal':
+            if role == 'host' or self.phase == 'reveal' or (self.automatic and self.phase=='checking' and role=='player' and pid==self.responder):
                 s['question']['answer'] = q['answer']
                 s['question']['note'] = q.get('note','')
+                if self.automatic:s['question']['aliases']=q.get('aliases',[])
         if self.phase=='reveal' and self.automatic:s['attempts']=copy.deepcopy(self.attempts)
         if self.phase == 'auction':
             s['auction'] = {'submitted':list(self.auction_bids), 'mine':self.auction_bids.get(pid), 'min':q['value'],
@@ -398,6 +381,12 @@ class Room:
                          'myBet':self.final_bets.get(pid),'myAnswer':self.final_answers.get(pid),
                          'maxBet':max(0,self.players[pid]['score']) if pid and pid not in self.final_bets else None}
                 if self.phase != 'final_bet' or role == 'host': final['text'] = f['text']
+                if self.automatic:
+                    final['judged']=list(self.final_judgments)
+                    final['myJudgment']=self.final_judgments.get(pid)
+                    if self.phase=='final_review':
+                        final['answer']=f['answer']
+                        final['aliases']=f.get('aliases',[])
                 if role == 'host' or self.phase == 'finished':
                     final.update(answer=f['answer'],bets=self.final_bets.copy(),answers=self.final_answers.copy(),judgments=self.final_judgments.copy())
                 s['final'] = final
@@ -427,10 +416,13 @@ class Room:
             need(role == 'player' and self.phase == 'buzz' and pid not in self.blocked,'Кнопка сейчас недоступна.')
             self.responder = pid
             self.transition('answering', self.settings['answerSeconds'])
-        elif cmd == 'answer':
+        elif cmd == 'show_answer':
             need(self.automatic and role=='player' and self.phase=='answering' and pid==self.responder,'Сейчас отвечает другой игрок.')
-            value=string(data.get('value'),'ответ',500)
-            self.judge(answer_matches(value,self.question()),submitted=value)
+            self.transition('checking')
+        elif cmd == 'self_judge':
+            need(self.automatic and role=='player' and self.phase=='checking' and pid==self.responder,'Сейчас проверяет ответ другой игрок.')
+            need(type(data.get('correct')) is bool,'Выберите верно или неверно.')
+            self.judge(data['correct'])
         elif cmd == 'bid':
             need(role == 'player' and self.phase == 'auction' and pid not in self.auction_bids,'Ставка недоступна.')
             value = data.get('value')
@@ -447,10 +439,20 @@ class Room:
             else:self.touch()
         elif cmd == 'final_answer':
             need(role == 'player' and self.phase == 'final_answer' and pid not in self.final_answers,'Ответ уже принят или недоступен.')
-            value = data.get('value')
-            need(isinstance(value,str) and len(value)<=500,'Ответ слишком длинный.')
-            self.final_answers[pid] = value.strip()
-            if self.automatic and len(self.final_answers)==len(self.players):self.finish_automatic_final()
+            if self.automatic:
+                self.final_answers[pid]='Готов'
+                if len(self.final_answers)==len(self.players):self.open_automatic_final_review()
+                else:self.touch()
+            else:
+                value = data.get('value')
+                need(isinstance(value,str) and len(value)<=500,'Ответ слишком длинный.')
+                self.final_answers[pid] = value.strip()
+                self.touch()
+        elif cmd=='final_self_judge':
+            need(self.automatic and role=='player' and self.phase=='final_review' and bool(self.final_answers.get(pid)) and pid not in self.final_judgments,'Ответ уже проверен или не был дан.')
+            need(type(data.get('correct')) is bool,'Выберите верно или неверно.')
+            self.final_judgments[pid]=data['correct']
+            if len(self.final_judgments)==len(self.players):self.finish_automatic_final()
             else:self.touch()
         else:
             need(role == 'host','Действие доступно только ведущему.')

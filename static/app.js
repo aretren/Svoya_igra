@@ -131,6 +131,7 @@ function phaseNotice(){
   if(s.phase==='reading')return s.auctionWinner?'Вопрос достался: '+who(s.auctionWinner):s.automatic?'Приготовьтесь отвечать':'Ведущий читает вопрос';
   if(s.phase==='buzz')return 'КНОПКА ОТКРЫТА';
   if(s.phase==='answering')return 'Отвечает: '+who(s.responder);
+  if(s.phase==='checking')return 'Проверяет ответ: '+who(s.responder);
   if(s.phase==='reveal')return 'Правильный ответ';
   return '';
 }
@@ -178,16 +179,19 @@ function autoTvContent(){
   let inner='';
   if(phase==='board')inner='<div class="spread"><div>'+roundLabel()+'<h1>'+E(s.title)+'</h1></div><div class="notice">Выбирает: '+E(who(s.selector))+'</div></div>'+timer()+board(false);
   else if(phase==='auction')inner='<section class="tv-question"><div class="question"><div class="eyebrow">'+E(s.question.category)+' · АУКЦИОН</div><div class="qtext">Сделайте ставки</div><div class="amount">Номинал '+s.auction.min+'</div><div class="notice">Ставки приняты: '+s.auction.submitted.length+' / '+s.players.length+'</div>'+timer()+'</div></section>';
-  else if(['reading','buzz','answering','reveal'].includes(phase)){
-    const attempts=phase==='reveal'?(s.attempts||[]).map((a,i)=>'<div class="attempt-row"><span>'+E(who(a.player))+' · '+E(a.text||'Время вышло')+'</span><strong class="'+(a.correct?'positive':'negative')+'">'+(a.void?'Отменён':signed(a.delta))+'</strong>'+(manage&&!a.correct&&!a.void&&a.text?act('Засчитать','correct_attempt','smallbtn','data-attempt="'+i+'"'):'')+'</div>').join(''):'';
+  else if(['reading','buzz','answering','checking','reveal'].includes(phase)){
+    const attempts=phase==='reveal'?(s.attempts||[]).map(a=>'<div class="attempt-row"><span>'+E(who(a.player))+' · '+(a.timedOut?'Время вышло':a.correct?'Верно':'Неверно')+'</span><strong class="'+(a.correct?'positive':'negative')+'">'+signed(a.delta)+'</strong></div>').join(''):'';
     inner='<section class="tv-question">'+questionView(phase==='reveal')+(attempts?'<div class="attempts">'+attempts+'</div>':'')+(phase==='reveal'&&manage?act('Дальше →','continue','smallbtn ghost'):'')+'</section>';
   }else if(phase==='round_end')inner='<section class="tv-question"><h1>Раунд завершён</h1>'+ranks()+timer()+'</section>';
   else if(phase==='finished'){
     const f=s.final;
-    inner='<section class="tv-question"><h1>Итоги эфира</h1>'+ranks()+(f?'<div class="qanswer"><span class="small muted">Ответ на финальный вопрос</span><strong>'+E(f.answer)+'</strong></div><div class="attempts">'+s.players.map(p=>'<div class="attempt-row"><span>'+E(p.name)+' · '+E(f.answers[p.id]||'Без ответа')+'</span><strong class="'+(f.judgments[p.id]?'positive':'negative')+'">'+signed((f.bets[p.id]||0)*(f.judgments[p.id]?1:-1))+'</strong>'+(manage&&!f.judgments[p.id]&&f.answers[p.id]?act('Засчитать','correct_final','smallbtn','data-player="'+E(p.id)+'"'):'')+'</div>').join('')+'</div>':'')+(manage?act('Новая партия','reset','primary'):'')+'</section>';
+    inner='<section class="tv-question"><h1>Итоги эфира</h1>'+ranks()+(f?'<div class="qanswer"><span class="small muted">Ответ на финальный вопрос</span><strong>'+E(f.answer)+'</strong></div><div class="attempts">'+s.players.map(p=>'<div class="attempt-row"><span>'+E(p.name)+' · '+(f.judgments[p.id]?'Верно':'Неверно')+'</span><strong class="'+(f.judgments[p.id]?'positive':'negative')+'">'+signed((f.bets[p.id]||0)*(f.judgments[p.id]?1:-1))+'</strong>'+'</div>').join('')+'</div>':'')+(manage?act('Новая партия','reset','primary'):'')+'</section>';
+  }else if(phase==='final_review'){
+    const f=s.final;
+    inner='<section class="tv-question"><div class="question"><div class="eyebrow">ФИНАЛ · '+E(f.category)+'</div><div class="qanswer"><span class="small muted">Правильный ответ</span><strong>'+E(f.answer)+'</strong></div><div class="notice">Игроки проверяют свои ответы: '+f.judged.length+' / '+s.players.length+'</div>'+timer()+'</div></section>';
   }else{
     const f=s.final;
-    inner='<section class="tv-question"><div class="question"><div class="eyebrow">ФИНАЛ · '+E(f.category)+'</div><div class="qtext">'+E(phase==='final_bet'?'Сделайте финальную ставку':f.text)+'</div><div class="notice">'+(phase==='final_bet'?'Ставки: '+f.betSubmitted.length:'Ответы: '+f.answerSubmitted.length)+' / '+s.players.length+'</div>'+timer()+'</div></section>';
+    inner='<section class="tv-question"><div class="question"><div class="eyebrow">ФИНАЛ · '+E(f.category)+'</div><div class="qtext">'+E(phase==='final_bet'?'Сделайте финальную ставку':f.text)+'</div><div class="notice">'+(phase==='final_bet'?'Ставки: '+f.betSubmitted.length:'Готовы: '+f.answerSubmitted.length)+' / '+s.players.length+'</div>'+timer()+'</div></section>';
   }
   return inner+(['finished','round_end'].includes(phase)?'':'<div class="tvscore">'+listPlayers()+'</div>')+'<div class="tv-footer">'+roundLabel()+'<span class="mono">'+E(room)+'</span></div>';
 }
@@ -224,19 +228,31 @@ function playerContent(){
     const a=s.auction;
     body='<div class="panel section"><span class="badge">Аукцион</span><h2>'+E(s.question.category)+'</h2><p class="muted">Ставка от '+a.min+' до '+a.max+'. Победитель отвечает без кнопки.</p>'+
       (a.mine!==undefined&&a.mine!==null?'<div class="notice good">Ставка принята: '+(a.mine||'пас')+'</div>':'<form id="bidForm" class="stack"><label class="field">Ваша ставка<input type="number" name="value" min="'+a.min+'" max="'+a.max+'" value="'+E(draft.bid??a.min)+'" data-draft="bid" required></label><button class="btn primary" type="submit">Поставить</button>'+button('Пас','pass','ghost')+'</form>')+(s.automatic?timer():'')+'</div>';
+  }else if(phase==='checking'){
+    const own=s.responder===s.me;
+    body='<div class="panel section"><div class="spread"><span class="badge">'+E(s.question.category)+'</span><span class="amount">'+s.question.value+'</span></div>'+timer()+
+      (own?'<h2>Проверьте свой ответ</h2>'+answerReference(s.question)+judgmentButtons('self_judge',s.question.value):'<div class="notice">'+E(who(s.responder))+' сверяет ответ. Следите за телевизором.</div>')+'</div>';
   }else if(['reading','buzz','answering'].includes(phase)){
     const blocked=s.blocked.includes(s.me), can=phase==='buzz'&&!blocked&&!s.paused, own=s.responder===s.me;
     let label=can?'ОТВЕТИТЬ':own?'ВАШ ОТВЕТ':blocked?'ПОПЫТКА БЫЛА':phase==='answering'?'ОТВЕЧАЕТ '+E(who(s.responder)):'ОЖИДАЙТЕ';
     body='<div class="panel section"><div class="spread"><span class="badge">'+E(s.question.category)+'</span><span class="amount">'+s.question.value+'</span></div><div class="qtext" style="font-size:1.28rem">'+E(s.question.text)+'</div>'+timer()+
-      (s.automatic&&own?'<form id="answerForm" class="stack"><label class="field">Ваш ответ<textarea name="value" maxlength="500" data-draft="answer" placeholder="Введите ответ" required>'+E(draft.answer||'')+'</textarea></label><button class="btn primary block" type="submit"'+disabled(s.paused)+'>Отправить ответ</button></form>':'<div class="buzzer-wrap"><button class="buzzer" data-act="buzz" '+disabled(!can)+'>'+label+'</button><p class="muted">'+(own?'Ответьте ведущему вслух.':can?'Нажмите первым, если знаете ответ.':blocked?'Вы уже отвечали на этот вопрос.':phase==='reading'?(s.automatic?'Кнопка откроется автоматически.':'Ведущий откроет кнопку.'):E(who(s.responder))+' отвечает.')+'</p></div>')+lastNotice()+'</div>';
+      (s.automatic&&own?'<div class="stack"><h2>Ваш ход!</h2><p class="muted">Ответьте вслух, затем сверяйтесь с правильным ответом. Не показывайте его другим игрокам.</p>'+act('Показать правильный ответ','show_answer','primary block selfcheck-show',disabled(s.paused))+'</div>':'<div class="buzzer-wrap"><button class="buzzer" data-act="buzz" '+disabled(!can)+'>'+label+'</button><p class="muted">'+(own?'Ответьте ведущему вслух.':can?'Нажмите первым, если знаете ответ.':blocked?'Вы уже отвечали на этот вопрос.':phase==='reading'?(s.automatic?'Кнопка откроется автоматически.':'Ведущий откроет кнопку.'):E(who(s.responder))+' отвечает.')+'</p></div>')+lastNotice()+'</div>';
   } else if(phase==='reveal')body='<div class="panel section">'+questionView(true,false)+'<p class="muted small">Ожидайте следующего вопроса.</p></div>';
   else if(phase==='round_end'||phase==='finished')body='<div class="panel section"><h2>'+(phase==='finished'?'Итоги игры':'Раунд завершён')+'</h2>'+ranks()+(s.automatic?timer():'')+'</div>';
   else body=playerFinal();
   return '<div class="mebar" style="--accent:'+E(me.color)+'">'+avatar(me)+'<div class="spacer"><div class="small muted">Ваш счёт</div><strong>'+E(me.name)+'</strong></div><span class="score">'+me.score+'</span></div>'+body;
 }
+function answerReference(q){
+  return '<div class="qanswer selfcheck-reference"><span class="small muted">Правильный ответ</span><strong>'+E(q.answer)+'</strong>'+(q.note?'<p class="muted">'+E(q.note)+'</p>':'')+(q.aliases?.length?'<p class="small muted">Также: '+E(q.aliases.join(' · '))+'</p>':'')+'</div>';
+}
+function judgmentButtons(command,value){
+  return '<div class="selfcheck-actions">'+act('✓ Правильно <span>+'+value+'</span>',command,'primary selfcheck-button','data-correct="true"'+disabled(s.paused))+act('✕ Неправильно <span>−'+value+'</span>',command,'danger selfcheck-button','data-correct="false"'+disabled(s.paused))+'</div>';
+}
 function playerFinal(){
   const f=s.final;
   if(s.phase==='final_bet')return '<div class="panel section"><span class="badge">Финал</span><h2>'+E(f.category)+'</h2>'+(f.myBet!==undefined&&f.myBet!==null?'<div class="notice good">Ваша ставка: '+f.myBet+'</div>':'<p class="muted">Поставьте от 0 до '+f.maxBet+'. При верном ответе ставка прибавится к счёту, при неверном — вычтется.</p><form id="finalBetForm" class="stack"><label class="field">Ставка<input type="number" name="value" min="0" max="'+f.maxBet+'" value="'+E(draft.finalbet??0)+'" data-draft="finalbet" required></label><button class="btn primary" type="submit">Подтвердить ставку</button></form>')+(s.automatic?timer():'')+'</div>';
+  if(s.automatic&&s.phase==='final_answer')return '<div class="panel section"><h2>Финальный вопрос</h2><div class="qtext">'+E(f.text)+'</div>'+(f.myAnswer?'<div class="notice good">Ответ готов. Ждём остальных.</div>':'<p class="muted">Подумайте над ответом, не подсказывая другим. Когда определились, нажмите кнопку.</p>'+act('Ответ готов','final_answer','primary block',disabled(s.paused)))+timer()+'</div>';
+  if(s.automatic&&s.phase==='final_review')return '<div class="panel section"><h2>Проверьте свой ответ</h2>'+answerReference(f)+(f.myJudgment!==null&&f.myJudgment!==undefined?'<div class="notice '+(f.myJudgment?'good':'bad')+'">'+(f.myJudgment?'Верно — ставка засчитана':'Неверно — ставка вычтена')+'</div>':judgmentButtons('final_self_judge',f.myBet||0))+timer()+'</div>';
   if(s.phase==='final_answer')return '<div class="panel section"><h2>Финальный вопрос</h2><div class="qtext">'+E(f.text)+'</div>'+(f.myAnswer!==undefined&&f.myAnswer!==null?'<div class="notice good">Ответ принят: '+E(f.myAnswer||'Без ответа')+'</div>':'<form id="finalAnswerForm" class="stack"><label class="field">Ваш ответ<textarea name="value" maxlength="500" data-draft="finalanswer" placeholder="Введите ответ">'+E(draft.finalanswer||'')+'</textarea></label><button class="btn primary" type="submit">Отправить ответ</button></form>')+(s.automatic?timer():'')+'</div>';
   return '<div class="panel section"><h2>Финал</h2><div class="notice good">Ведущий проверяет ответы.</div><p>Ваш ответ: '+E(f.myAnswer||'Без ответа')+'</p></div>';
 }
@@ -326,7 +342,7 @@ document.addEventListener('click',async e=>{
   else if(a==='choose')sendAction('choose',{category:Number(el.dataset.category),question:Number(el.dataset.question)});
   else if(a==='buzz'){el.disabled=true;el.textContent='ОТПРАВЛЕНО';if(navigator.vibrate)navigator.vibrate(40);sendAction('buzz')}
   else if(a==='command'){
-    const cmd=el.dataset.cmd;const payload={};if(el.dataset.attempt!==undefined)payload.attempt=Number(el.dataset.attempt);if(el.dataset.player)payload.player=el.dataset.player;if(el.dataset.correct)payload.correct=el.dataset.correct==='true';
+    const cmd=el.dataset.cmd;const payload={};if(el.dataset.player)payload.player=el.dataset.player;if(el.dataset.correct)payload.correct=el.dataset.correct==='true';
     if(['close_auction','open_final','review_final'].includes(cmd)){const sub=cmd==='close_auction'?s.auction.submitted.length:cmd==='open_final'?s.final.betSubmitted.length:s.final.answerSubmitted.length;if(sub<s.players.length&&!confirm('Не все игроки отправили данные. Продолжить?'))return}
     if(cmd==='reset'&&!confirm('Начать новую партию с теми же игроками?'))return;
     if(cmd==='skip'&&!confirm('Закрыть вопрос без начисления очков?'))return;
@@ -355,7 +371,6 @@ document.addEventListener('submit',async e=>{
   }else if(f.id==='settingsForm'){sendAction('settings',{buzzSeconds:Number(f.elements.buzz.value),answerSeconds:Number(f.elements.answer.value)})}
   else if(f.id==='bidForm')sendAction('bid',{value:Number(f.elements.value.value)});
   else if(f.id==='finalBetForm')sendAction('final_bet',{value:Number(f.elements.value.value)});
-  else if(f.id==='answerForm')sendAction('answer',{value:f.elements.value.value});
   else if(f.id==='finalAnswerForm')sendAction('final_answer',{value:f.elements.value.value});
 });
 document.addEventListener('change',e=>{if(e.target.id==='selector')sendAction('selector',{player:e.target.value});if(e.target.id==='lanAddress'){info.address=e.target.value;render()}});

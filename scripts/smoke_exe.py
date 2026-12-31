@@ -52,11 +52,15 @@ try:
         time.sleep(.25)
     else:raise RuntimeError("Button did not open")
     action(b["token"],"buzz")
-    action(b["token"],"answer",value="Тихий!")
+    action(b["token"],"show_answer")
+    assert state(b["token"])["question"]["answer"]=="Тихий океан"
+    assert "answer" not in state(a["token"])["question"]
+    assert "answer" not in state(tv["token"])["question"]
+    action(b["token"],"self_judge",correct=True)
     result=state()
     assert result["phase"]=="reveal" and result["attempts"][0]["correct"]
     assert next(p["score"] for p in result["players"] if p["id"]==b["id"])==100
-    print("Portable executable HTTP, embedded frontend, QR and automatic gameplay OK.")
+    print("Portable executable HTTP, embedded frontend, QR and self-judged gameplay OK.")
 finally:
     if process.poll() is None:
         if os.name=="nt":
