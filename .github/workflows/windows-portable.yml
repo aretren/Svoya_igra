@@ -67,7 +67,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          if ! gh release view v0.3 >/dev/null 2>&1; then
-            gh release create v0.3 --target "${GITHUB_SHA}" --title 'Эфир v0.3 — Windows portable' --notes 'Запустите Efir.exe на Windows 10/11 x64. Python отдельно не нужен. Игра и локальный сервер находятся в одном файле. Сборка прошла сетевой smoke-тест на Windows.'
+          if ! gh release view v0.4 >/dev/null 2>&1; then
+            gh release create v0.4 --target "${GITHUB_SHA}" --title 'Эфир v0.4 — Без ведущего' --notes 'Запустите Efir.exe на Windows 10/11 x64. Python отдельно не нужен. Игра и локальный сервер находятся в одном файле. Все подключаются как игроки: автоматический запуск кнопки, текстовые ответы, проверка и подсчёт очков, аукцион и финал. Сборка прошла сетевой smoke-тест на Windows.'
           fi
-          gh release upload v0.3 release/Efir.exe release/Efir.exe.sha256 --clobber
+          gh release upload v0.4 release/Efir.exe release/Efir.exe.sha256 --clobber

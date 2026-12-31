@@ -136,9 +136,9 @@ class Handler(BaseHTTPRequestHandler):
                     code=''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(5))
                     while code in ROOMS: code=''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(5))
                     mode=data.get('mode','host')
-                    need(mode in ('host','tv'),'Неизвестный режим создания комнаты.')
-                    room=ROOMS[code]=Room(code,DEMO,screen_managed=mode=='tv')
-                    result={'room':code,'token':room.screen if mode=='tv' else room.host}
+                    need(mode in ('host','tv','auto'),'Неизвестный режим создания комнаты.')
+                    room=ROOMS[code]=Room(code,DEMO,screen_managed=mode in ('tv','auto'),automatic=mode=='auto')
+                    result={'room':code,'token':room.screen if mode in ('tv','auto') else room.host}
                 else:
                     code=data.get('room','')
                     need(isinstance(code,str) and code.upper() in ROOMS,'Комната не найдена.')

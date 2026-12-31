@@ -90,6 +90,78 @@ class GameTest(unittest.TestCase):
         self.assertTrue(all(len(row)==29 and all(type(v) is bool for v in row) for row in grid))
         with self.assertRaises(ValueError): matrix('x'*54)
 
+class AutoGameTest(unittest.TestCase):
+    def setUp(self):
+        self.r=Room('ABCDE',PACK,automatic=True)
+        self.a=self.r.join('Артём')
+        self.b=self.r.join('Лера')
+    def act(self,token,cmd,**kwargs):
+        self.r.action(token,{'turn':self.r.turn,'action':cmd,**kwargs})
+    def expire(self):
+        self.assertIsNotNone(self.r.deadline)
+        self.r.deadline=time.time()-1
+        self.r.tick()
+    def test_complete_match_without_host(self):
+        r=self.r;a=self.a;b=self.b;screen=r.screen
+        self.assertIsNone(r.host)
+        with self.assertRaises(GameError):r.request_host('Ведущий')
+        self.act(screen,'start')
+        self.act(a['token'],'choose',category=0,question=0)
+        self.assertNotIn('answer',r.snapshot(screen)['question'])
+        self.act(screen,'pause')
+        with self.assertRaises(GameError):self.act(a['token'],'buzz')
+        self.act(screen,'resume')
+        self.expire()
+        self.act(a['token'],'buzz')
+        with self.assertRaises(GameError):self.act(b['token'],'answer',value='Секрет')
+        self.act(a['token'],'answer',value='Другой вариант')
+        self.assertNotIn('attempts',r.snapshot())
+        self.act(b['token'],'buzz')
+        self.act(b['token'],'answer',value=' СЕКРЕТ! ')
+        self.assertEqual(r.phase,'reveal')
+        self.assertEqual(r.players[b['id']]['score'],100)
+        self.act(screen,'correct_attempt',attempt=0)
+        self.assertEqual(r.players[a['id']]['score'],100)
+        self.assertEqual(r.players[b['id']]['score'],0)
+        self.assertTrue(r.attempts[1]['void'])
+        self.expire()
+        self.act(a['token'],'choose',category=0,question=1)
+        self.act(a['token'],'bid',value=200)
+        self.act(b['token'],'bid',value=0)
+        self.assertEqual(r.phase,'reading')
+        self.expire()
+        self.act(a['token'],'answer',value='Второй ответ')
+        self.expire()
+        self.expire()
+        self.assertEqual(r.phase,'final_bet')
+        self.act(a['token'],'final_bet',value=100)
+        self.act(b['token'],'final_bet',value=0)
+        self.assertEqual(r.phase,'final_answer')
+        self.act(a['token'],'final_answer',value='Финальный ответ')
+        self.act(b['token'],'final_answer',value='Другое')
+        self.assertEqual(r.phase,'finished')
+        self.assertEqual(r.players[a['id']]['score'],400)
+        self.act(screen,'reset')
+        self.assertEqual(r.phase,'lobby')
+        self.assertTrue(all(p['score']==0 for p in r.players.values()))
+    def test_timeouts(self):
+        r=self.r
+        self.act(r.screen,'start')
+        self.expire()
+        if r.phase=='auction':self.expire()
+        self.assertEqual(r.phase,'reading')
+        self.expire()
+        if r.phase=='buzz':
+            self.act(self.a['token'],'buzz')
+        self.assertEqual(r.phase,'answering')
+        self.expire()
+        if r.phase=='buzz':self.expire()
+        self.assertEqual(r.phase,'reveal')
+    def test_aliases(self):
+        from game import answer_matches
+        self.assertTrue(answer_matches('  ЁЛКА! ',{'answer':'Ель','aliases':['елка']}))
+        self.assertFalse(answer_matches('не ель',{'answer':'Ель'}))
+
 class HttpTest(unittest.TestCase):
     def setUp(self):
         self.server=Server(('127.0.0.1',0),Handler)

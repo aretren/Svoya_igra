@@ -216,3 +216,9 @@ dialog .editorhead{position:sticky;top:0;background:#17252b;padding:16px 20px;z-
 .television .tv-lobby{min-height:0}
 .television .tv-lobby .playerlist{max-height:42vh;overflow-y:auto}
 @media(max-width:850px){.tv-start{grid-template-columns:1fr;align-content:center;gap:24px}.tv-start .hero h1{font-size:clamp(4rem,13vw,7rem)}}
+
+.attempts{display:grid;gap:.45rem;width:100%;max-width:880px;margin:0 auto}
+.attempt-row{display:flex;align-items:center;gap:.75rem;padding:.45rem .8rem;border:1px solid var(--line,#394357);border-radius:8px;font-size:clamp(.85rem,1.3vw,1.1rem);text-align:left}
+.attempt-row>span{flex:1;overflow-wrap:anywhere}
+.attempt-row>strong{white-space:nowrap}
+.television .tv-question .attempts{max-height:24vh;overflow:auto}

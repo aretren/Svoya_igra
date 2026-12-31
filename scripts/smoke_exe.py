@@ -34,20 +34,29 @@ try:
     assert b"/app.js" in get("/")
     assert b"renderTvSetup" in get("/app.js")
     assert b".television" in get("/style.css")
-    tv=post("/api/create",{"mode":"tv"})
+    tv=post("/api/create",{"mode":"auto"})
     room=tv["room"]
     assert b"<svg" in get("/api/qr?room="+room)
-    claim=post("/api/request-host",{"room":room,"name":"Host"})
-    player=post("/api/join",{"room":room,"name":"Player"})
-    screen=json.loads(get(f"/api/state?room={room}&token={tv['token']}"))
-    assert screen["role"]=="screen" and len(screen["hostRequests"])==1
-    post("/api/action",{"room":room,"token":tv["token"],"action":"approve_host","request":screen["hostRequests"][0]["id"],"turn":screen["turn"]})
-    host=json.loads(get(f"/api/state?room={room}&token={claim['token']}"))
-    assert host["role"]=="host" and host["pack"]["rounds"]
-    post("/api/action",{"room":room,"token":claim["token"],"action":"start","turn":host["turn"]})
-    public=json.loads(get(f"/api/state?room={room}"))
-    assert public["phase"]=="board" and len(public["players"])==1
-    print("Portable executable HTTP, embedded frontend, question pack, QR and pairing OK.")
+    a=post("/api/join",{"room":room,"name":"Player1"})
+    b=post("/api/join",{"room":room,"name":"Player2"})
+    def state(token=""):
+        return json.loads(get(f"/api/state?room={room}&token={token}"))
+    def action(token,cmd,**kwargs):
+        return post("/api/action",{"room":room,"token":token,"action":cmd,"turn":state(token)["turn"],**kwargs})
+    assert state(tv["token"])["automatic"] and not state()["hostReady"]
+    action(tv["token"],"start")
+    action(a["token"],"choose",category=0,question=0)
+    assert "answer" not in state()["question"]
+    for _ in range(50):
+        if state()["phase"]=="buzz":break
+        time.sleep(.25)
+    else:raise RuntimeError("Button did not open")
+    action(b["token"],"buzz")
+    action(b["token"],"answer",value="Тихий!")
+    result=state()
+    assert result["phase"]=="reveal" and result["attempts"][0]["correct"]
+    assert next(p["score"] for p in result["players"] if p["id"]==b["id"])==100
+    print("Portable executable HTTP, embedded frontend, QR and automatic gameplay OK.")
 finally:
     if process.poll() is None:
         if os.name=="nt":
