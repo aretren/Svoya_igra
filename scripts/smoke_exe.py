@@ -13,7 +13,7 @@ with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
 base = f"http://127.0.0.1:{port}"
-process = subprocess.Popen([str(exe), "--no-open", "--bind", "127.0.0.1", "--port", str(port)])
+process = subprocess.Popen([str(exe), "--no-open", "--bind", "0.0.0.0", "--port", str(port)])
 def get(path):
     with urlopen(base+path, timeout=3) as response:
         return response.read()
@@ -31,6 +31,20 @@ try:
             time.sleep(.5)
     else:
         raise RuntimeError("Executable did not start")
+    networks=info.get("networks",[])
+    assert networks, "No local network adapters discovered"
+    assert info["address"]==networks[0]["address"]
+    if os.name=="nt":
+        assert any(n["label"] not in ("Локальная сеть","Дополнительный адрес") for n in networks), "Windows adapter discovery failed"
+    preferred=next((n for n in networks if n["physical"] and n["gateway"]),None)
+    if preferred:
+        assert networks[0]["physical"] and networks[0]["gateway"]
+    from urllib.request import build_opener, ProxyHandler
+    opener=build_opener(ProxyHandler({}))
+    with opener.open(info["address"]+"/api/info",timeout=10) as response:
+        lan_info=json.load(response)
+    assert lan_info["address"]==info["address"]
+    print("Selected LAN adapter:",networks[0]["label"],info["address"])
     assert b"/app.js" in get("/")
     assert b"renderTvSetup" in get("/app.js")
     assert b".television" in get("/style.css")

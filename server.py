@@ -15,6 +15,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 
 from game import Room, GameError, need
 from qr import svg
+from lan import discover_networks, prepare_windows_firewall
 
 BUNDLED=bool(getattr(sys,'frozen',False))
 ROOT=Path(__file__).resolve().parent
@@ -27,17 +28,7 @@ LOCK=threading.Condition(threading.RLock())
 MAX_BODY=1024*1024
 
 def local_addresses():
-    ips=set()
-    try:
-        for addr in socket.getaddrinfo(socket.gethostname(),None,socket.AF_INET):
-            ips.add(addr[4][0])
-    except OSError: pass
-    try:
-        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
-            sock.connect(('192.0.2.1',9))
-            ips.add(sock.getsockname()[0])
-    except OSError: pass
-    return sorted((x for x in ips if not x.startswith(('127.','169.254.'))), key=lambda x:(0 if x.startswith('192.168.') else 1 if x.startswith('10.') else 2 if x.startswith('172.') else 3,x))
+    return [n['ip'] for n in discover_networks()]
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
@@ -64,7 +55,11 @@ class Handler(BaseHTTPRequestHandler):
         u=urlparse(self.path); path=u.path; query=parse_qs(u.query)
         get=lambda name,default='': query.get(name,[default])[0]
         if path=='/api/info':
-            return self.respond(200,{'address':self.address(),'addresses':['http://'+x+':'+str(self.server.server_port) for x in self.server.ips]})
+            networks=getattr(self.server,'networks',[])
+            port=self.server.server_port
+            return self.respond(200,{'address':self.address(),'addresses':['http://'+x+':'+str(port) for x in self.server.ips],
+                'networks':[{'address':'http://'+n['ip']+':'+str(port),'label':n['label'],'physical':n['physical'],'gateway':n['gateway']} for n in networks],
+                'firewall':getattr(self.server,'firewall','not_required')})
         if path=='/api/events':
             return self.events(get('room').upper(),get('token'))
         if path=='/api/state':
@@ -217,11 +212,18 @@ def main():
         raise SystemExit(1)
     try: MEDIA_DIR.mkdir(exist_ok=True)
     except OSError: pass
-    server.ips=local_addresses()
+    server.networks=discover_networks()
+    server.ips=[n['ip'] for n in server.networks]
+    server.firewall='not_required'
+    if BUNDLED and sys.platform=='win32' and args.open and args.bind=='0.0.0.0':
+        print('Настраиваем доступ к игре в локальной сети. Если Windows запросит разрешение, подтвердите его.',flush=True)
+        server.firewall=prepare_windows_firewall(str(Path(sys.executable).resolve()),server.server_port)
+        if server.firewall!='allowed':
+            print('Доступ через брандмауэр не подтверждён. Если телефон не подключится, перезапустите игру и разрешите доступ.',flush=True)
     server.advertise=args.advertise.rstrip('/') if args.advertise else None
     print('\nЭФИР | Сервер запущен',flush=True)
     print(f'На этом компьютере: http://127.0.0.1:{server.server_port}',flush=True)
-    for ip in server.ips: print(f'Для телефонов и ТВ: http://{ip}:{server.server_port}',flush=True)
+    for n in server.networks: print(f'Для телефонов и ТВ ({n["label"]}): http://{n["ip"]}:{server.server_port}',flush=True)
     print('Откройте страницу в браузере. Ctrl+C — остановка.\n',flush=True)
     if args.open:
         # Start browser after binding the port, without blocking the server loop.

@@ -142,8 +142,20 @@ function questionView(showAnswer=false,allowMedia=true){
     (allowMedia?media(q):'')+(phaseNotice()?'<div class="notice '+(s.phase==='buzz'?'good':'')+'">'+E(phaseNotice())+'</div>':'')+timer()+
     (showAnswer&&q.answer?'<div class="qanswer"><span class="small muted">Ответ</span><strong>'+E(q.answer)+'</strong>'+(q.note?'<p class="muted">'+E(q.note)+'</p>':'')+'</div>':'')+lastNotice()+'</div>';
 }
+function networkOptions(){
+  return [...new Set([info.address,...(info.addresses||[])])].map((a,i)=>{
+    const entry=(info.networks||[]).find(n=>n.address===a);
+    const label=(entry?.label?entry.label+' · ':'')+a;
+    return '<option value="'+E(a)+'" '+(a===info.address?'selected':'')+'>'+E(label)+'</option>';
+  }).join('');
+}
+function lanHelp(){
+  if(!info.addresses?.length)return '<div class="notice bad">Не найдена активная локальная сеть. Подключите ПК к Wi-Fi или Ethernet и перезапустите игру.</div>';
+  if(info.firewall==='unconfirmed')return '<div class="notice warn">Доступ для телефонов не подтверждён Windows. Если QR не открывается, перезапустите игру и подтвердите запрос Windows.</div>';
+  return '';
+}
 function connectionPanel(){
-  return '<div class="stack"><div class="spread"><div><div class="small muted">Код комнаты</div><div class="roomcode">'+E(room)+'</div></div><span class="badge">'+s.players.length+' / 20</span></div><img class="qr" alt="QR-код для входа игрока" src="'+E(qrUrl())+'"><span class="url">'+E(joinUrl())+'</span>'+(info.addresses?.length>1?'<label class="field">Сетевой адрес<select id="lanAddress">'+[...new Set([info.address,...info.addresses])].map(a=>'<option value="'+E(a)+'" '+(a===info.address?'selected':'')+'>'+E(a)+'</option>').join('')+'</select></label>':'')+'<div class="row">'+button('Копировать приглашение','copy','smallbtn','data-copy="join"')+'<a class="btn smallbtn" href="'+E(tvUrl())+'" target="_blank" rel="noopener">Открыть ТВ ↗</a></div><span class="small muted">Для телевизора в другом браузере: '+E(tvUrl())+'</span><details><summary class="small muted">Перенести управление на телефон</summary><p class="small muted">Приватная ссылка ведущего. Не отправляйте её игрокам.</p>'+button('Копировать ссылку ведущего','copy','smallbtn','data-copy="host"')+'</details></div>';
+  return '<div class="stack"><div class="spread"><div><div class="small muted">Код комнаты</div><div class="roomcode">'+E(room)+'</div></div><span class="badge">'+s.players.length+' / 20</span></div><img class="qr" alt="QR-код для входа игрока" src="'+E(qrUrl())+'"><span class="url">'+E(joinUrl())+'</span>'+(info.addresses?.length>1?'<label class="field">Сетевой адрес<select id="lanAddress">'+networkOptions()+'</select></label>':'')+'<div class="row">'+button('Копировать приглашение','copy','smallbtn','data-copy="join"')+'<a class="btn smallbtn" href="'+E(tvUrl())+'" target="_blank" rel="noopener">Открыть ТВ ↗</a></div><span class="small muted">Для телевизора в другом браузере: '+E(tvUrl())+'</span><details><summary class="small muted">Перенести управление на телефон</summary><p class="small muted">Приватная ссылка ведущего. Не отправляйте её игрокам.</p>'+button('Копировать ссылку ведущего','copy','smallbtn','data-copy="host"')+'</details></div>';
 }
 function hostContent(){
   const phase=s.phase;
@@ -173,8 +185,8 @@ function hostFinal(){
 function autoTvContent(){
   const manage=s.role==='screen', phase=s.phase;
   if(phase==='lobby'){
-    const addressSelector=manage&&info.addresses?.length>1?'<label class="field tv-address">Сетевой адрес<select id="lanAddress">'+[...new Set([info.address,...info.addresses])].map(a=>'<option value="'+E(a)+'" '+(a===info.address?'selected':'')+'>'+E(a)+'</option>').join('')+'</select></label>':'';
-    return '<section class="tv-lobby"><div class="section"><h1>'+E(s.title)+'</h1><div class="tventry"><img class="qr" alt="QR-код для входа в игру" src="'+E(qrUrl())+'"><div><p class="muted">Код комнаты</p><div class="roomcode">'+E(room)+'</div><p class="url">'+E(joinUrl())+'</p></div></div><p class="muted">Наведите камеру телефона на QR-код. Все участвуют, ведущий не нужен.</p>'+addressSelector+'</div><div class="panel section"><h2>Игроки · '+s.players.length+'</h2><div class="playerlist">'+listPlayers({kick:manage})+'</div>'+(manage?act('Начать игру','start','primary block',disabled(!s.players.length))+'<details><summary>Настройки игры</summary><div class="stack">'+button('Редактор пакета','editor','smallbtn')+'<form id="settingsForm" class="stack"><div class="editorrow"><label class="field">Кнопка, сек.<input name="buzz" type="number" min="5" max="120" value="'+E(draft.buzz??s.settings.buzzSeconds)+'" data-draft="buzz"></label><label class="field">Ответ, сек.<input name="answer" type="number" min="5" max="120" value="'+E(draft.answer??s.settings.answerSeconds)+'" data-draft="answer"></label></div><button class="btn smallbtn" type="submit">Сохранить таймеры</button></form></div></details>':'<p class="muted">Ожидаем запуска игры.</p>')+'</div></section>';
+    const addressSelector=manage&&info.addresses?.length>1?'<label class="field tv-address">Сетевой адрес<select id="lanAddress">'+networkOptions()+'</select></label>':'';
+    return '<section class="tv-lobby"><div class="section"><h1>'+E(s.title)+'</h1><div class="tventry"><img class="qr" alt="QR-код для входа в игру" src="'+E(qrUrl())+'"><div><p class="muted">Код комнаты</p><div class="roomcode">'+E(room)+'</div><p class="url">'+E(joinUrl())+'</p></div></div><p class="muted">Подключите телефоны к той же домашней сети и наведите камеру на QR-код.</p>'+addressSelector+lanHelp()+'</div><div class="panel section"><h2>Игроки · '+s.players.length+'</h2><div class="playerlist">'+listPlayers({kick:manage})+'</div>'+(manage?act('Начать игру','start','primary block',disabled(!s.players.length))+'<details><summary>Настройки игры</summary><div class="stack">'+button('Редактор пакета','editor','smallbtn')+'<form id="settingsForm" class="stack"><div class="editorrow"><label class="field">Кнопка, сек.<input name="buzz" type="number" min="5" max="120" value="'+E(draft.buzz??s.settings.buzzSeconds)+'" data-draft="buzz"></label><label class="field">Ответ, сек.<input name="answer" type="number" min="5" max="120" value="'+E(draft.answer??s.settings.answerSeconds)+'" data-draft="answer"></label></div><button class="btn smallbtn" type="submit">Сохранить таймеры</button></form></div></details>':'<p class="muted">Ожидаем запуска игры.</p>')+'</div></section>';
   }
   let inner='';
   if(phase==='board')inner='<div class="spread"><div>'+roundLabel()+'<h1>'+E(s.title)+'</h1></div><div class="notice">Выбирает: '+E(who(s.selector))+'</div></div>'+timer()+board(false);
@@ -200,7 +212,7 @@ function tvContent(){
   if(s.phase==='lobby'){
     const manage=s.role==='screen';
     const requests=s.hostRequests||[];
-    const addressSelector=manage&&info.addresses?.length>1?'<label class="field tv-address">Сетевой адрес<select id="lanAddress">'+[...new Set([info.address,...info.addresses])].map(a=>'<option value="'+E(a)+'" '+(a===info.address?'selected':'')+'>'+E(a)+'</option>').join('')+'</select></label>':'';
+    const addressSelector=manage&&info.addresses?.length>1?'<label class="field tv-address">Сетевой адрес<select id="lanAddress">'+networkOptions()+'</select></label>':'';
     const hostStatus=s.hostReady?'<div class="spread"><div><span class="small muted">Ведущий</span><h3 class="positive">'+E(s.hostName||'Подключён')+'</h3></div>'+(manage?button('Сменить','release-host','smallbtn ghost'):'')+'</div>':
       '<div class="stack"><h3>Ожидаем ведущего</h3><p class="small muted">Отсканируйте этот же QR-код и выберите «Стать ведущим».</p>'+
       (manage?requests.map(r=>'<div class="host-request"><strong>'+E(r.name)+'</strong><div class="row">'+button('Подтвердить','approve-host','primary smallbtn','data-request="'+E(r.id)+'"')+button('Отклонить','reject-host','smallbtn ghost','data-request="'+E(r.id)+'"')+'</div></div>').join(''):'')+'</div>';

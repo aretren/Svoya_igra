@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/windows-portable.yml'
       - 'server.py'
+      - 'lan.py'
       - 'game.py'
       - 'qr.py'
       - 'static/**'
@@ -35,20 +36,20 @@ jobs:
       - name: Build standalone executable
         run: |
           python -m pip install pyinstaller==6.16.0
-          python -m PyInstaller --noconfirm --clean --onefile --console --noupx --name Efir --add-data "static:static" --add-data "packs:packs" server.py
+          python -m PyInstaller --noconfirm --clean --onefile --console --noupx --name Efir-v0.6 --add-data "static:static" --add-data "packs:packs" server.py
       - name: Smoke-test on Windows
-        run: python scripts/smoke_exe.py dist/Efir.exe
+        run: python scripts/smoke_exe.py dist/Efir-v0.6.exe
       - name: Calculate SHA256
         shell: pwsh
         run: |
-          $hash = (Get-FileHash dist/Efir.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  Efir.exe" | Set-Content -Encoding ascii dist/Efir.exe.sha256
+          $hash = (Get-FileHash dist/Efir-v0.6.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  Efir-v0.6.exe" | Set-Content -Encoding ascii dist/Efir-v0.6.exe.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: Efir-Windows-x64
           path: |
-            dist/Efir.exe
-            dist/Efir.exe.sha256
+            dist/Efir-v0.6.exe
+            dist/Efir-v0.6.exe.sha256
           if-no-files-found: error
           retention-days: 30
   publish:
@@ -67,7 +68,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          if ! gh release view v0.5 >/dev/null 2>&1; then
-            gh release create v0.5 --target "${GITHUB_SHA}" --title 'Эфир v0.5 — Самостоятельная проверка' --notes 'Запустите Efir.exe на Windows 10/11 x64. Python отдельно не нужен. Игра и локальный сервер находятся в одном файле. Все подключаются как игроки: автоматический запуск кнопки, устные ответы, самостоятельная оценка и автоматический подсчёт очков, аукцион и финал. Сборка прошла сетевой smoke-тест на Windows.'
+          if ! gh release view v0.6 >/dev/null 2>&1; then
+            gh release create v0.6 --target "${GITHUB_SHA}" --title 'Эфир v0.6 — Автоподключение LAN' --notes 'Запустите Efir-v0.6.exe на Windows 10/11 x64. Python отдельно не нужен. Игра и локальный сервер находятся в одном файле. Все подключаются как игроки: автоматический запуск кнопки, устные ответы, самостоятельная оценка и автоматический подсчёт очков, аукцион и финал. Автоматический выбор Ethernet/Wi-Fi и запрос локального доступа через Windows. Сборка прошла сетевой smoke-тест на Windows.'
           fi
-          gh release upload v0.5 release/Efir.exe release/Efir.exe.sha256 --clobber
+          gh release upload v0.6 release/Efir-v0.6.exe release/Efir-v0.6.exe.sha256 --clobber

@@ -194,6 +194,32 @@ class AutoGameTest(unittest.TestCase):
         self.assertTrue(answer_matches('  ЁЛКА! ',{'answer':'Ель','aliases':['елка']}))
         self.assertFalse(answer_matches('не ель',{'answer':'Ель'}))
 
+class LanTest(unittest.TestCase):
+    def test_physical_adapter_beats_virtual_and_vpn(self):
+        from lan import rank_networks
+        records=[
+            {'ip':'192.168.0.1','label':'vEthernet (Default Switch)'},
+            {'ip':'172.23.96.1','label':'WSL'},
+            {'ip':'10.8.0.2','label':'WireGuard VPN','gateway':True,'metric':1},
+            {'ip':'192.168.0.105','label':'Wi-Fi','physical':True,'gateway':True,'metric':25},
+            {'ip':'192.168.137.1','label':'Ethernet','physical':True,'gateway':False},
+            {'ip':'127.0.0.1','label':'loopback','physical':True,'gateway':True}
+        ]
+        result=rank_networks(records,'10.8.0.2')
+        self.assertEqual(result[0]['ip'],'192.168.0.105')
+        self.assertEqual(result[1]['ip'],'192.168.137.1')
+        self.assertNotIn('127.0.0.1',[r['ip'] for r in result])
+    def test_firewall_rule_is_restricted_to_game_and_local_subnet(self):
+        from lan import firewall_command,firewall_rule_name
+        exe=r"C:\Games\Efir's game.exe"
+        name=firewall_rule_name(exe,8080)
+        cmd=firewall_command(exe,8080,name)
+        self.assertIn('-LocalPort 8080 -RemoteAddress LocalSubnet',cmd)
+        self.assertIn("-Program 'C:\\Games\\Efir''s game.exe'",cmd)
+        self.assertIn('-EdgeTraversalPolicy Block',cmd)
+        self.assertNotEqual(name,firewall_rule_name(exe,8081))
+        self.assertNotIn('Set-NetFirewallProfile',cmd)
+
 class HttpTest(unittest.TestCase):
     def setUp(self):
         self.server=Server(('127.0.0.1',0),Handler)
